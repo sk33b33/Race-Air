@@ -139,7 +139,7 @@ func _build_lamps() -> void:
 	head_mat.vertex_color_use_as_albedo = true
 	head_mat.emission_enabled = true
 	head_mat.emission = Color(0.85, 0.9, 1.0)
-	head_mat.emission_energy_multiplier = 5.0
+	head_mat.emission_energy_multiplier = 2.2
 	_multimesh(BoxMesh.new(), heads, head_mat, [], head_cols)
 
 
