@@ -11,6 +11,7 @@ signal nudge(direction: int)
 signal paint_picked(color: Color)
 signal graphics_changed(high: bool)
 signal effects_changed(enabled: bool)
+signal customize_controls
 
 const TABS := ["SHOWROOM", "CAR SETUP", "RACE"]
 const TAB_COLORS := [Neon.CYAN, Neon.PINK, Neon.AMBER]
@@ -49,6 +50,7 @@ var _menu_pages := {}
 var _race_btn: Button
 var _gfx_btn: Button
 var _fx_btn: Button
+var _touch_btn: Button
 var _name_edit: LineEdit
 var _profile_stats: Label
 
@@ -390,13 +392,26 @@ func _build_menu_page(id: String, color: Color) -> Control:
 				effects_changed.emit(effects_on)
 				refresh())
 			v.add_child(_fx_btn)
+			_touch_btn = Neon.button("", Neon.LIME, 18, Vector2(0, 50))
+			_touch_btn.pressed.connect(func():
+				var modes := ["auto", "on", "off"]
+				Profile.touch_mode = modes[(modes.find(Profile.touch_mode) + 1) % modes.size()]
+				Profile.save_profile()
+				refresh())
+			v.add_child(_touch_btn)
+			var cust := Neon.button("CUSTOMIZE TOUCH CONTROLS", Neon.LIME, 18, Vector2(0, 50))
+			cust.focus_mode = Control.FOCUS_NONE
+			cust.pressed.connect(func():
+				toggle_menu()
+				customize_controls.emit())
+			v.add_child(cust)
 			var n := Neon.label("Low graphics turns off reflections, ambient occlusion, volumetric fog, shadows and car interiors. Changes apply to the next race for cars.", 14, Neon.DIM, false)
 			n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			n.custom_minimum_size.x = MENU_TEXT_W
 			v.add_child(n)
 		"CONTROLS":
 			var c := Neon.label(
-				"KEYBOARD\nW/S drive · A/D steer · SPACE jump\nSPACE in air = double jump\nSHIFT boost · Q/E air roll · W/S pitch in air\nCTRL drift · R reset · ESC pause\n\nGAMEPAD\nRT/LT drive · L-stick steer & pitch\nA jump · B boost · LB/RB air roll\nX drift · Y reset · START pause\n\nGARAGE\nSwipe or drag to spin · ◀ ▶ / arrows to step", 15, Neon.TEXT, false)
+				"KEYBOARD\nW/S drive · A/D steer · SPACE jump\nSPACE in air = double jump\nSHIFT boost · Q/E air roll · W/S pitch in air\nALT+steer air roll · C look back\nCTRL drift · R reset · ESC pause\n\nGAMEPAD\nRT/LT drive · L-stick steer & pitch\nA jump · B boost · LB/RB air roll\nX drift · Y reset · START pause\n\nTOUCH\nStick: steer, up = drive, down = brake\nA boost · B jump · X+stick air roll · Y look back\nCustomize in Settings\n\nGARAGE\nSwipe or drag to spin · ◀ ▶ / arrows to step", 15, Neon.TEXT, false)
 			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			c.custom_minimum_size.x = MENU_TEXT_W
 			v.add_child(c)
@@ -468,6 +483,7 @@ func refresh() -> void:
 	_laps_value.text = str(Profile.laps)
 	_gfx_btn.text = "GRAPHICS:  " + ("HIGH" if Graphics.high_quality else "LOW")
 	_fx_btn.text = "CAMERA FX:  " + ("ON" if effects_on else "OFF")
+	_touch_btn.text = "TOUCH CONTROLS:  " + String(Profile.touch_mode).to_upper()
 	var best := Hud.format_time(Profile.best_time) if Profile.best_time > 0.0 else "—"
 	_profile_stats.text = "RACES   %d\nWINS     %d\nPODIUMS  %d\nBEST RACE  %s" % [Profile.races, Profile.wins, Profile.podiums, best]
 	if _name_edit.text != Profile.player_name and not _name_edit.has_focus():

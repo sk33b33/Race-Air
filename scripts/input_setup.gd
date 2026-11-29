@@ -21,6 +21,10 @@ static func setup() -> void:
 	_action("drift", [KEY_CTRL], [JOY_BUTTON_X], [])
 	_action("reset", [KEY_R], [JOY_BUTTON_Y], [])
 	_action("pause", [KEY_ESCAPE], [JOY_BUTTON_START], [])
+	# Hold while steering in the air to air-roll instead of yaw (touch "X").
+	_action("air_roll_hold", [KEY_ALT], [], [])
+	# Hold to look behind (touch "Y"); right-stick click on a pad.
+	_action("look_back", [KEY_C], [JOY_BUTTON_RIGHT_STICK], [])
 
 
 static func _action(name: String, keys: Array, buttons: Array, axes: Array) -> void:

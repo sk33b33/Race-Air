@@ -15,6 +15,8 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 - Use original names, shapes, colours and audio only. Don't copy existing games' content.
 - Exception: the car models in `assets/models/` are third-party assets (CC BY-NC-SA 4.0, CC BY-NC 4.0 and CC BY 4.0, see `CREDITS.md`). Keep their credits in `CREDITS.md` and in `CarRoster` (shown on the main menu). Don't add commercial features (selling, paid builds) while NC-licensed models are in the game. Credit any new third-party asset the same way.
 - Each grid slot uses a different `CarRoster` entry (no repeated models in a race). To add a car, add a roster entry: its glb path, a regex for its wheel mesh names, and its paint material names. If the model merges all four tyres into one mesh, list that material under `split`. Pre-steered wheels are straightened automatically.
+- Touch controls (`ui/touch_controls.gd`) only press the normal input actions; layouts live in `Profile.touch_layout`. Keep gameplay input in actions, never touch-specific.
+- Tunnels (`Track.TUNNELS`) are closed pipes built by morphing the road+walls profile into a circle (`Track.tunnel_profile`); their surface is also the collision mesh.
 - The track supports loops and rolls: frames come from `Track._build_frames` (parallel transport in the loop, per-control-point roll, heartline offset). Cars use surface gravity while in contact (`Car._integrate_forces`).
 
 ## Validate every change
@@ -23,5 +25,6 @@ godot --headless --path . --import                 # refresh class cache after a
 godot --headless --path . -- --mechtest            # jump / double jump / air roll / boost
 godot --headless --path . -- --autotest            # full AI race must finish with 0 exit code
 godot --headless --path . -- --carouseltest        # garage carousel physics must PASS
+godot --headless --path . -- --tunneltest          # a car must drive 360 degrees round the tunnel
 ```
 Never claim either check passed without running it.

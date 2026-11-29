@@ -26,6 +26,12 @@ const ROAD_STRIPS := 6        ## road split across its width so twisted sections
 const GAP_START_XZ := Vector2(176, -42)
 const GAP_END_XZ := Vector2(176, -16)
 const BOOST_PAD_FRACTIONS := [0.03, 0.30, 0.47, 0.62, 0.9]
+## 360-degree tunnels (start, end) by XZ position: the road curls up into a
+## closed pipe you can drive all the way round.
+const TUNNELS := [[Vector2(0, -10), Vector2(0, -94)], [Vector2(176, 6), Vector2(171, 76)]]
+const TUNNEL_RADIUS := 10.5
+const TUNNEL_BLEND := 7        ## samples over which road + walls morph into the pipe
+const TUNNEL_SEGMENTS := 40    ## around the circumference
 
 var _cp: Array[Vector3] = []
 var _roll: Array[float] = []
@@ -34,6 +40,7 @@ var _cork_cp := Vector2i(-1, -1)    ## first/last control point of the corkscrew
 var loop_range := Vector2i(-1, -1)  ## sample indices of the loop (entry..exit)
 var cork_range := Vector2i(-1, -1)  ## sample indices of the corkscrew
 var loop_top := -1                  ## sample index at the top of the loop
+var tunnel_ranges: Array[Vector2i] = []  ## sample ranges of the tunnels (incl. blends)
 var cork_mid := -1                  ## sample index where the corkscrew is upside down
 
 var points := PackedVector3Array()
@@ -269,7 +276,7 @@ func _build_frames(param: PackedFloat32Array) -> void:
 ## True within `margin` samples of the loop or the corkscrew.
 func near_feature(i: int, margin: int) -> bool:
 	i = posmod(i, count)
-	for r in [loop_range, cork_range]:
+	for r in [loop_range, cork_range] + tunnel_ranges:
 		if r.x >= 0 and i >= r.x - margin and i <= r.y + margin:
 			return true
 	return false
@@ -297,6 +304,42 @@ func is_upright(i: int) -> bool:
 func _find_gap() -> void:
 	gap_start = _nearest_xz(GAP_START_XZ)
 	gap_end = _nearest_xz(GAP_END_XZ)
+	tunnel_ranges.clear()
+	for t in TUNNELS:
+		var a := _nearest_xz(t[0])
+		var b := _nearest_xz(t[1])
+		tunnel_ranges.append(Vector2i(mini(a, b), maxi(a, b)))
+
+
+## 0 = open road, 1 = closed pipe; ramps over TUNNEL_BLEND at each end.
+func tunnel_weight(i: int) -> float:
+	i = posmod(i, count)
+	for r in tunnel_ranges:
+		if i >= r.x and i <= r.y:
+			var into := float(mini(i - r.x, r.y - i)) / TUNNEL_BLEND
+			return smoothstep(0.0, 1.0, clampf(into, 0.0, 1.0))
+	return 0.0
+
+
+func in_tunnel(i: int) -> bool:
+	i = posmod(i, count)
+	for r in tunnel_ranges:
+		if i >= r.x and i <= r.y:
+			return true
+	return false
+
+
+## Cross-section point (lateral, height) at angle phi (0 = road centre,
+## +-PI = top) for tunnel weight w: open road with walls at w=0, circle at 1.
+static func tunnel_profile(phi: float, w: float) -> Vector2:
+	var half := WIDTH * 0.5
+	var flat := Vector2.ZERO
+	if absf(phi) <= PI * 0.5:
+		flat = Vector2(half * phi / (PI * 0.5), 0.0)
+	else:
+		flat = Vector2(half * signf(phi), (absf(phi) - PI * 0.5) / (PI * 0.5) * WALL_HEIGHT)
+	var circle := Vector2(TUNNEL_RADIUS * sin(phi), TUNNEL_RADIUS * (1.0 - cos(phi)))
+	return flat.lerp(circle, w)
 
 
 func _nearest_xz(p: Vector2) -> int:
@@ -380,6 +423,8 @@ func _build_road_and_walls() -> void:
 	wall.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var under := SurfaceTool.new()
 	under.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tube := SurfaceTool.new()
+	tube.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var faces := PackedVector3Array()
 	var no_collide := PackedVector3Array()
 	var half := WIDTH * 0.5
@@ -396,6 +441,26 @@ func _build_road_and_walls() -> void:
 		var rj := points[j] + rights[j] * half
 		var v0 := dist
 		var v1 := dist + seg
+		if in_tunnel(i) and in_tunnel(j):
+			# Tunnel: one surface that morphs from road + walls into a pipe.
+			var wi := tunnel_weight(i)
+			var wj := tunnel_weight(j)
+			var ci := points[i] + ups[i] * TUNNEL_RADIUS
+			var cj := points[j] + ups[j] * TUNNEL_RADIUS
+			for k in TUNNEL_SEGMENTS:
+				var p0 := -PI + TAU * k / TUNNEL_SEGMENTS
+				var p1 := -PI + TAU * (k + 1) / TUNNEL_SEGMENTS
+				var a := _tube_point(i, p0, wi)
+				var b := _tube_point(i, p1, wi)
+				var c := _tube_point(j, p1, wj)
+				var d := _tube_point(j, p0, wj)
+				var na := (ci - a).normalized() if wi > 0.05 else ups[i]
+				var nd := (cj - d).normalized() if wj > 0.05 else ups[j]
+				var u0 := float(k) / TUNNEL_SEGMENTS
+				var u1 := float(k + 1) / TUNNEL_SEGMENTS
+				_quad(tube, faces, a, b, c, d, na, nd, Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1))
+			dist += seg
+			continue
 		for k in ROAD_STRIPS:
 			var u0 := float(k) / ROAD_STRIPS
 			var u1 := float(k + 1) / ROAD_STRIPS
@@ -429,6 +494,13 @@ func _build_road_and_walls() -> void:
 	road_mesh.mesh = road.commit()
 	road_mesh.material_override = road_mat
 	add_child(road_mesh)
+	var tube_mesh := MeshInstance3D.new()
+	tube_mesh.mesh = tube.commit()
+	var tube_mat := ShaderMaterial.new()
+	tube_mat.shader = load("res://shaders/tunnel.gdshader")
+	tube_mesh.material_override = tube_mat
+	tube_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(tube_mesh)
 	var under_mesh := MeshInstance3D.new()
 	under_mesh.mesh = under.commit()
 	var under_mat := ShaderMaterial.new()
@@ -454,6 +526,11 @@ func _build_road_and_walls() -> void:
 	cs.shape = shape
 	body.add_child(cs)
 	add_child(body)
+
+
+func _tube_point(i: int, phi: float, w: float) -> Vector3:
+	var p := tunnel_profile(phi, w)
+	return points[i] + rights[i] * p.x + ups[i] * p.y
 
 
 func _quad(st: SurfaceTool, faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
@@ -582,6 +659,8 @@ func _build_rails() -> void:
 			var j := (i + 1) % count
 			if is_gap(i) and i != gap_end:
 				continue
+			if in_tunnel(i) and in_tunnel(j):
+				continue  # the tunnel's own surface replaces walls and rails
 			var ci: Vector3 = points[i] + rights[i] * (WIDTH * 0.5) * sd[0] + ups[i] * WALL_HEIGHT
 			var cj: Vector3 = points[j] + rights[j] * (WIDTH * 0.5) * sd[0] + ups[j] * WALL_HEIGHT
 			for k in segs:

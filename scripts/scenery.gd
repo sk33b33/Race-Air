@@ -25,6 +25,7 @@ func build(t: Track, w: WorldBuilder) -> void:
 	_build_lamps()
 	_build_chevron_boards()
 	_build_cork_tunnel()
+	_build_tunnel_hoops()
 	_build_deck_ribs()
 	_build_start_gantry()
 	_build_flying_traffic()
@@ -217,6 +218,31 @@ func _build_cork_tunnel() -> void:
 	_multimesh(frame, fx, _mat(Color(0.05, 0.05, 0.08), 0.9, 0.25))
 
 
+## Glowing hoops around the outside of the 360-degree tunnels.
+func _build_tunnel_hoops() -> void:
+	var xforms := []
+	var custom := []
+	for r in track.tunnel_ranges:
+		for i in range(r.x, r.y + 1, 3):
+			var w := track.tunnel_weight(i)
+			if w < 0.97:
+				continue
+			var f := track.fwd(i)
+			var x := track.right(i)
+			var c := track.point(i) + track.up_at(i) * Track.TUNNEL_RADIUS
+			xforms.append(Transform3D(Basis(x, f, x.cross(f)), c))
+			custom.append(Color(float(i - r.x) / maxf(1.0, r.y - r.x), 0.0 if (i / 3) % 2 == 0 else 1.0, 0, 0))
+	var tm := TorusMesh.new()
+	tm.inner_radius = Track.TUNNEL_RADIUS + 0.15
+	tm.outer_radius = Track.TUNNEL_RADIUS + 0.55
+	tm.rings = 48
+	tm.ring_segments = 6
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/neon_ring.gdshader")
+	mat.set_shader_parameter("energy", 1.6)
+	_multimesh(tm, xforms, mat, custom)
+
+
 # ---------------------------------------------------------------- deck ribs --
 
 ## Glowing ribs across the underside of the deck: visible from below, over
@@ -225,7 +251,7 @@ func _build_deck_ribs() -> void:
 	var xforms := []
 	var cols := []
 	for i in range(0, track.count, RIB_EVERY):
-		if track.is_gap(i) and i != track.gap_end:
+		if (track.is_gap(i) and i != track.gap_end) or track.in_tunnel(i):
 			continue
 		var u := track.up_at(i)
 		var pos := track.point(i) - u * (Track.SLAB_DEPTH + 0.03)

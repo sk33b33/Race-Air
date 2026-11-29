@@ -30,6 +30,7 @@ var _results_title: Label
 var _again_btn: Button
 var _resume_btn: Button
 var _flash_time := 0.0
+var _speed_block: Control
 
 
 func _ready() -> void:
@@ -115,6 +116,7 @@ func _build_race() -> void:
 
 	var br := VBoxContainer.new()
 	_place(br, Control.PRESET_BOTTOM_RIGHT, -372, -190, -32, -24)
+	_speed_block = br
 	_speed_label = _label("0 km/h", 48)
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_boost_label = _label("BOOST 33", 22, AMBER)
@@ -316,3 +318,12 @@ static func format_time(t: float) -> String:
 	var m := int(t / 60.0)
 	var s := fmod(t, 60.0)
 	return "%d:%05.2f" % [m, s]
+
+
+## With touch controls the bottom corners hold the stick and buttons, so the
+## speed / boost block moves to the bottom centre.
+func set_touch_layout(on: bool) -> void:
+	if on:
+		_place(_speed_block, Control.PRESET_CENTER_BOTTOM, -170, -170, 170, -12)
+	else:
+		_place(_speed_block, Control.PRESET_BOTTOM_RIGHT, -372, -190, -32, -24)

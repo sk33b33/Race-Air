@@ -10,6 +10,7 @@ var reduced_effects := false
 var view_yaw := 0.0       ## rotates the chase view around the car (screenshots/showcase)
 var view_distance := 0.0  ## extra distance added to the chase distance
 var fixed := false        ## true: leave the camera where it was placed (showcase shots)
+var look_back := false    ## view from in front of the car, looking behind it
 
 var _dir := Vector3.FORWARD
 var _up := Vector3.UP
@@ -83,9 +84,11 @@ func _process(delta: float) -> void:
 
 	var speed := vel.length()
 	var dist := 7.8 + speed * 0.045 + view_distance
-	var view_dir := _dir.rotated(_up, view_yaw)
+	var view_dir := _dir.rotated(_up, view_yaw + (PI if look_back else 0.0))
 	global_position = _smooth_pos - view_dir * dist + _up * 2.7
 	var look_ahead := 6.0 if view_yaw == 0.0 else 0.0
+	if look_back:
+		look_ahead = -6.0
 	look_at(_smooth_pos + _dir * look_ahead + _up * 0.9, _up)
 	# Boost adds a faint constant rumble on top of event shake.
 	var rumble := 0.04 if target.boosting and not reduced_effects else 0.0

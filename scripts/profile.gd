@@ -14,6 +14,8 @@ static var car_index := 0           ## CarRoster entry picked in the showroom
 static var paints := {}             ## roster id -> Color chosen in CAR SETUP
 static var racers := 4
 static var laps := 3
+static var touch_mode := "auto"      ## on-screen controls: auto (touchscreens) / on / off
+static var touch_layout := []         ## [{id, x, y}] screen fractions; empty = default
 static var _loaded := false
 
 
@@ -23,6 +25,9 @@ static func load_profile() -> void:
 	_loaded = true
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
+		# First run: phones and tablets start on Low graphics.
+		if OS.has_feature("mobile"):
+			Graphics.high_quality = false
 		return
 	player_name = cfg.get_value("profile", "name", player_name)
 	races = cfg.get_value("stats", "races", races)
@@ -33,6 +38,8 @@ static func load_profile() -> void:
 	paints = cfg.get_value("garage", "paints", paints)
 	racers = clampi(cfg.get_value("race", "racers", racers), 3, 4)
 	laps = clampi(cfg.get_value("race", "laps", laps), 1, 9)
+	touch_mode = cfg.get_value("controls", "touch_mode", touch_mode)
+	touch_layout = cfg.get_value("controls", "touch_layout", touch_layout)
 	Graphics.high_quality = cfg.get_value("settings", "high_quality", Graphics.high_quality)
 
 
@@ -47,6 +54,8 @@ static func save_profile() -> void:
 	cfg.set_value("garage", "paints", paints)
 	cfg.set_value("race", "racers", racers)
 	cfg.set_value("race", "laps", laps)
+	cfg.set_value("controls", "touch_mode", touch_mode)
+	cfg.set_value("controls", "touch_layout", touch_layout)
 	cfg.set_value("settings", "high_quality", Graphics.high_quality)
 	cfg.save(PATH)
 

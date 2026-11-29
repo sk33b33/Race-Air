@@ -21,8 +21,10 @@ var screen_fx: ScreenFx
 var showroom: Showroom
 var garage: GarageUI
 var title: TitleScreen
+var touch: TouchControls
 var _recorded := false
 var _spin_at_start := 0.0
+var _tunnel_test := {}
 var camera: ChaseCamera
 var hud: Hud
 var cars: Array[Car] = []
@@ -81,6 +83,9 @@ func _ready() -> void:
 	garage.graphics_changed.connect(_on_graphics_changed)
 	garage.effects_changed.connect(func(on: bool): camera.reduced_effects = not on)
 	showroom.selected_changed.connect(_on_showroom_selected)
+	touch = TouchControls.new()
+	add_child(touch)
+	garage.customize_controls.connect(func(): touch.start_edit())
 	title = TitleScreen.new()
 	add_child(title)
 	title.entered.connect(_to_garage)
@@ -102,11 +107,16 @@ func _ready() -> void:
 			_shot_time = float(arg.substr(12))
 		elif arg.begins_with("--shot-at="):
 			_shot_at = arg.substr(10)
+		elif arg == "--touch":
+			Profile.touch_mode = "on"   # force on-screen controls (screenshots on desktop)
 	if _shot_path != "":
 		# Screenshot runs on a software renderer: render fewer frames by letting
 		# physics catch up in bigger chunks (does not change the simulation).
 		Engine.max_physics_steps_per_frame = 120
 	var args := OS.get_cmdline_user_args()
+	if "--tunneltest" in args:
+		_tunnel_test_setup()
+		return
 	if "--carouseltest" in args:
 		_carousel_test()
 		return
@@ -118,6 +128,9 @@ func _ready() -> void:
 				garage._select_tab(int(arg.substr(13)))
 			elif arg.begins_with("--spin="):
 				_spin_at_start = float(arg.substr(7))
+		if "--touchedit" in args:
+			touch.start_edit()
+			touch._selected = "b"        # show the ✕ on one control
 		if "--sidemenu" in args:
 			garage.toggle_menu()
 			garage._menu_pages["PROFILE"].visible = true
@@ -170,6 +183,7 @@ func _to_garage() -> void:
 	state = State.GARAGE
 	title.visible = false
 	hud.hide_all()
+	touch.hide_controls()
 	camera.reduced_effects = not garage.effects_on
 	showroom.visible = true
 	showroom.activate(camera, Profile.car_index)
@@ -226,6 +240,9 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	if title != null:
 		title.visible = false
 	camera.fov = 74.0
+	if not (_autotest or _mechtest):
+		touch.show_for_race()
+		hud.set_touch_layout(touch.visible)
 	# One model per grid slot, never repeated: the player drives the car
 	# picked in the showroom (car 0 in tests, so saved profiles don't change
 	# test results); the AIs take the remaining models in roster order.
@@ -273,6 +290,8 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 # --------------------------------------------------------------------- loop --
 
 func _physics_process(dt: float) -> void:
+	if _tunnel_test:
+		_tunnel_test_step(dt)
 	if _spin_at_start != 0.0 and _test_time > 0.5:
 		showroom.spin = _spin_at_start
 		_spin_at_start = 0.0
@@ -307,6 +326,7 @@ func _physics_process(dt: float) -> void:
 			_apply_catch_up()
 
 	if human != null:
+		camera.look_back = Input.is_action_pressed("look_back") and human.controller is PlayerController
 		var lap := int(floor(human.progress / track.count)) + 1
 		if lap != _human_lap and state == State.RACING and lap >= 2 and lap <= laps:
 			hud.flash("FINAL LAP" if lap == laps else "LAP %d" % lap)
@@ -530,6 +550,10 @@ func _triggered_shot(dt: float) -> void:
 		"cork":
 			if absi(idx - track.cork_mid) <= 1:
 				_capture(_shot_path, true)
+		"tunnel":
+			var r: Vector2i = track.tunnel_ranges[0]
+			if idx >= r.x + Track.TUNNEL_BLEND + 6:
+				_capture(_shot_path, true)
 		"air":
 			# Off the jump ramp: double jump and hold air roll right, capturing
 			# three frames as the car rotates.
@@ -597,3 +621,54 @@ func _carousel_test() -> void:
 		ok = ok and showroom.selected == want and showroom.is_settled()
 	print("[carousel] RESULT ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
+
+
+## Headless check that a car can drive a full 360 degrees around a tunnel:
+## drop it into the first pipe at speed, steer a steep helix up the wall and
+## measure how far round the pipe it gets while keeping its wheels down.
+func _tunnel_test_setup() -> void:
+	var r: Vector2i = track.tunnel_ranges[0]
+	var i := r.x + Track.TUNNEL_BLEND + 2
+	start_match(3, 1)
+	countdown = 0.01
+	title.visible = false
+	human.controller = null
+	human.transform = track.spawn_transform(i, 0.0, 1.0)
+	human.linear_velocity = track.fwd(i) * 30.0
+	_tunnel_test = {"range": r, "around": 0.0, "last": 0.0, "t": 0.0, "min_dot": 1.0, "off": 0, "frames": 0, "init": false}
+
+
+func _tunnel_test_step(dt: float) -> void:
+	var c := human
+	if c == null or state != State.RACING:
+		return
+	var T := _tunnel_test
+	var i := track.nearest_index(c.global_position, c.track_index)
+	var f := track.fwd(i)
+	var road_up := track.up_at(i)
+	var centre := track.point(i) + road_up * Track.TUNNEL_RADIUS
+	# Where round the pipe the car is: 0 at the bottom, +-PI at the top.
+	var d := c.global_position - centre
+	var ang := atan2(d.dot(track.right(i)), -d.dot(road_up))
+	if not T["init"]:
+		T["last"] = ang
+		T["init"] = true
+	T["around"] += wrapf(ang - T["last"], -PI, PI)
+	T["last"] = ang
+	T["min_dot"] = minf(T["min_dot"], c.global_transform.basis.y.dot(road_up))
+	T["frames"] += 1
+	if c.wheels_on < 2:
+		T["off"] += 1
+	# Steer to hold a steep heading (~70 deg) across the pipe: a helix.
+	var b := c.global_transform.basis
+	var lat := f.cross(b.y)
+	var heading := atan2((-b.z).dot(lat), (-b.z).dot(f))
+	c.in_steer = clampf((1.2 - heading) * 2.5, -1.0, 1.0)
+	c.in_throttle = 1.0
+	T["t"] += dt
+	var done: bool = absf(T["around"]) >= TAU or T["t"] > 6.0 or not track.in_tunnel(i)
+	if done:
+		var ok: bool = absf(T["around"]) >= TAU and T["min_dot"] < -0.9 and T["off"] < T["frames"] * 0.05
+		print("[tunnel] around=%.0f deg in %.2fs  upside_down=%s (min up.dot=%.2f)  wheels_off=%d/%d frames  still_in_tunnel=%s" % [rad_to_deg(T["around"]), T["t"], str(T["min_dot"] < -0.9), T["min_dot"], T["off"], T["frames"], str(track.in_tunnel(i))])
+		print("[tunnel] RESULT ", "PASS" if ok else "FAIL")
+		get_tree().quit(0 if ok else 1)

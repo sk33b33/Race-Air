@@ -33,6 +33,21 @@ Because of the NonCommercial licences, builds that include them are **non-commer
 
 The first time you open the project, Godot imports it. That creates the `.godot/` folder, which git ignores.
 
+### Android
+The project is set up for Android:
+- landscape orientation,
+- the Mobile renderer on phones,
+- ETC2/ASTC texture compression,
+- Low graphics by default on a first run,
+- on-screen touch controls.
+
+To build an APK:
+1. In Godot, open **Editor → Manage Export Templates** and install the templates.
+2. Set the Android SDK path and a debug keystore in **Editor Settings → Export → Android**.
+3. Open **Project → Export → Add… → Android** and export.
+
+Export presets aren't committed, because `export_presets.cfg` is git-ignored and holds machine-specific paths.
+
 ## Title screen and garage
 - **Touch to enter:** the title screen waits for any tap, click, key or pad button.
 - **Showroom carousel:** all four cars sit on a floating neon turntable. **Swipe or drag** left/right to spin it. It keeps its momentum, friction slows it, and once it's slow enough the nearest car glides into the centre and locks. ◀ ▶, the arrow keys or the d-pad step one car at a time.
@@ -50,25 +65,42 @@ The first time you open the project, Godot imports it. That creates the `.godot/
 ## How a match works
 - Pick your car and race settings in the garage.
 - After a 3‑2‑1 countdown, race around the circuit. Your place, lap, time, speed and boost show on the HUD.
+- The track deck is **semi-translucent glass**, so you see the city below through it. Lane markings and edge lights stay solid.
+- Two **360° tunnels**: the launch tube after the start line and the landing tube after the jump. The road curls up into a closed glass pipe, and you can drive up the walls and right round the ceiling.
 - The circuit (about 1.1 km) has a **36 m vertical loop** right after the start, **banked turns**, a **ramp with a gap** (hit it fast and boost; if you come up short, use your double jump) and a **360° corkscrew** where you drive upside down. While your wheels are on the road, gravity pulls you toward the road surface, so you stay on through the loop and corkscrew. In the air, normal gravity takes over again.
 - **Boost pads** (orange chevrons) refill 40 boost. Boost also recharges slowly while your wheels are on the ground.
 - If you fall off the track or get stuck, press **R** to respawn. A fall respawns you automatically. You respawn rolling, and before the ramp you get a run-up.
 - When you finish, the autopilot drives your car while the AI finish. Then the results appear: **Race Again** or **Main Menu**.
 
 ## Controls
-| Action | Keyboard | Gamepad (Xbox layout) |
-|---|---|---|
-| Accelerate / brake-reverse | W / S (or ↑ / ↓) | RT / LT |
-| Steer | A / D (or ← / →) | Left stick |
-| Jump | Space | A |
-| **Double jump** | Space again while airborne | A again while airborne |
-| Boost | Shift | B |
-| **Air roll** left / right | Q / E | LB / RB |
-| Pitch in the air | W (nose down) / S (nose up) | Left stick up/down |
-| Yaw in the air | A / D | Left stick left/right |
-| Drift | Ctrl | X |
-| Reset to track | R | Y |
-| Pause | Esc | Start |
+| Action | Keyboard | Gamepad (Xbox layout) | Touch (Android) |
+|---|---|---|---|
+| Accelerate / brake-reverse | W / S (or ↑ / ↓) | RT / LT | Joystick up / down |
+| Steer | A / D (or ← / →) | Left stick | Joystick left / right |
+| Jump | Space | A | **B** |
+| **Double jump** | Space again while airborne | A again while airborne | **B** again while airborne |
+| Boost | Shift | B | **A** |
+| **Air roll** left / right | Q / E (or hold Alt + A/D) | LB / RB | Hold **X** + joystick left/right |
+| Look back | C | Right-stick click | Hold **Y** |
+| Pitch in the air | W (nose down) / S (nose up) | Left stick up/down | Joystick up/down |
+| Yaw in the air | A / D | Left stick left/right | Joystick left/right |
+| Drift | Ctrl | X | DR (add in editor) |
+| Reset to track | R | Y | R (add in editor) |
+| Pause | Esc | Start | II |
+
+### Touch controls and the controls editor
+On touchscreens the game shows:
+- a joystick in the bottom-left corner,
+- a diamond of buttons in the bottom-right: **Y** look back on top, **X** air roll on the left, **B** jump on the right, **A** boost at the bottom,
+- a small pause button.
+
+To change them, open ☰ → **Settings**:
+- **TOUCH CONTROLS: AUTO / ON / OFF** sets when they show. Auto means touchscreens only.
+- **CUSTOMIZE TOUCH CONTROLS** opens the editor:
+  - **Tap** a control to show a red **✕**, then tap the ✕ to remove it.
+  - **Long-press** a control, then drag it to move it.
+  - **+ ADD BUTTON** brings back removed controls or adds extras: drift, reset, pause, roll left, roll right.
+  - **RESET LAYOUT** restores the default, and **DONE** saves your layout to your profile.
 
 You get one air jump per airtime. It works after a ground jump, and also after driving off the ramp.
 
@@ -87,7 +119,8 @@ scripts/screen_fx.gd   Speed lines / boost tint / vignette overlay
 scripts/graphics.gd    Graphics quality setting
 scripts/showroom.gd    Garage turntable: display cars, swipe/momentum/lock carousel, showroom camera
 scripts/profile.gd     Saved profile, stats, car choice, paints, race settings
-scripts/ui/            Neon UI kit (neon.gd), title screen, garage UI with tabs and side menu
+scripts/ui/            Neon UI kit (neon.gd), title screen, garage UI with tabs and side menu, touch controls + editor
+scripts/scenery.gd     Track-side dressing and city life (lamps, boards, tunnels' hoops, traffic, searchlights, screens)
 scripts/track.gd       Circuit generated from a spline: road, walls, ramp gap, boost pads, start arch
 scripts/ai_controller.gd       AI driver (racing line, braking for bends, boost, air levelling)
 scripts/player_controller.gd   Reads player input into the car
@@ -107,5 +140,6 @@ These run headless (no window):
 godot --headless --path . -- --mechtest   # verifies jump, double jump, air roll and boost; exit code 0 = pass
 godot --headless --path . -- --autotest   # full 4-AI, 3-lap race; prints standings and exits 0 if everyone finishes
 godot --headless --path . -- --carouseltest  # garage carousel: flings lose energy, always lock onto a car, steps land right
+godot --headless --path . -- --tunneltest    # a car drives a full 360° round the tunnel with its wheels on the surface
 ```
 Screenshot helper (needs a display): `godot --path . -- --shot=out.png --shot-time=10` (add `--low` for Low graphics)

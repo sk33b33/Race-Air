@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode blend_mix, cull_disabled, depth_draw_always;
 // Road deck. UV.x = 0..1 across the road, UV.y = metres along the track.
 // Glossy dark composite (picks up SSR reflections of the neon), panel
 // seams, micro-scratched roughness, lane dashes, edge light strips with
@@ -21,6 +21,7 @@ uniform float bevel_strength : hint_range(0.0, 4.0) = 1.4;
 uniform float grain_strength : hint_range(0.0, 2.0) = 0.35;
 uniform float wet_amount : hint_range(0.0, 1.0) = 0.45;
 uniform vec3 stud_color : source_color = vec3(1.0, 0.85, 0.5);
+uniform float opacity : hint_range(0.0, 1.0) = 0.62;   // semi-translucent deck; markings stay solid
 group_uniforms;
 
 float hash12(vec2 p) {
@@ -94,4 +95,5 @@ void fragment() {
 			+ vec3(0.8, 0.85, 1.0) * dash * 0.6
 			+ stud_color * stud * 3.5 * stud_blink
 			+ mix(edge_color, edge_color_b, sector) * chev * 0.9;
+	ALPHA = clamp(opacity + edge + dash + stud + chev + seam * 0.2, 0.0, 1.0);
 }
