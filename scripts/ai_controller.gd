@@ -29,9 +29,10 @@ func update(car: Car, dt: float) -> void:
 	var fwd_speed := v.dot(-b.z)
 	var gap_dist := track.distance_to_gap(idx)
 	var near_ramp := gap_dist < 140.0 or track.is_gap(idx)
+	var in_feature := track.near_feature(idx, 10)  # loop / corkscrew: commit, centre line, full throttle
 
 	_wander += dt * 0.35
-	var my_lane := 0.0 if near_ramp else lane + sin(_wander) * 1.5
+	var my_lane := 0.0 if (near_ramp or in_feature) else lane + sin(_wander) * 1.5
 	var look := 9.0 + speed * 0.5
 	var ti := track.index_ahead(idx, look)
 	var target := track.point(ti) + track.right(ti) * my_lane
@@ -40,14 +41,19 @@ func update(car: Car, dt: float) -> void:
 	car.in_steer = clampf(ang * 2.4, -1.0, 1.0)
 
 	# How sharp is the road ahead? Compare headings over the braking zone.
-	var f1 := track.fwd(track.index_ahead(idx, 6.0))
+	# Measured sideways relative to the road (not in world XZ), so the loop
+	# and corkscrew don't read as hairpins.
+	var i1 := track.index_ahead(idx, 6.0)
+	var f1 := track.fwd(i1)
 	var f2 := track.fwd(track.index_ahead(idx, 20.0 + speed * 0.9))
-	var bend := Vector2(f1.x, f1.z).angle_to(Vector2(f2.x, f2.z))
-	bend = absf(bend)
+	var lat := clampf(f2.dot(track.right(i1)), -1.0, 1.0)
+	var bend := absf(asin(lat))
+	if f2.dot(f1) < 0.0 and absf(lat) > 0.2:
+		bend = PI - bend
 	var top := car.max_speed * skill * pace_mult
 	var corner_speed := lerpf(top, 17.0, clampf(bend / 1.4, 0.0, 1.0))
 
-	if near_ramp:
+	if near_ramp or in_feature:
 		car.in_throttle = 1.0
 	elif fwd_speed > corner_speed + 4.0:
 		car.in_throttle = -0.6
@@ -55,7 +61,7 @@ func update(car: Car, dt: float) -> void:
 		car.in_throttle = 0.0
 	else:
 		car.in_throttle = 1.0
-	car.in_drift = bend > 1.0 and speed > 28.0
+	car.in_drift = bend > 1.0 and speed > 28.0 and not in_feature
 
 	var aligned := absf(ang) < 0.2
 	var want_boost := false

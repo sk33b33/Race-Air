@@ -35,6 +35,10 @@ var _autotest := false
 var _mechtest := false
 var _shot_path := ""
 var _shot_time := 9.0
+var _shot_at := ""        ## "loop" | "cork" | "air": trigger by track position instead of time
+var _capturing := false
+var _stunt_t := -1.0
+var _stunt_shots := 0
 var _test_time := 0.0
 
 
@@ -71,12 +75,28 @@ func _ready() -> void:
 			_shot_path = arg.substr(7)
 		elif arg.begins_with("--shot-time="):
 			_shot_time = float(arg.substr(12))
+		elif arg.begins_with("--shot-at="):
+			_shot_at = arg.substr(10)
+	if _shot_path != "":
+		# Screenshot runs on a software renderer: render fewer frames by letting
+		# physics catch up in bigger chunks (does not change the simulation).
+		Engine.max_physics_steps_per_frame = 120
 	if _autotest:
-		print("[autotest] track samples=%d length=%.0fm gap=%d..%d" % [track.count, track.count * Track.SPACING, track.gap_start, track.gap_end])
+		print("[autotest] track samples=%d length=%.0fm gap=%d..%d loop=%s top=%d cork=%s mid=%d" % [track.count, track.count * Track.SPACING, track.gap_start, track.gap_end, track.loop_range, track.loop_top, track.cork_range, track.cork_mid])
 		start_match(4, 3, true)
 	elif _mechtest:
 		start_match(3, 1)
 		countdown = 0.01
+	elif _shot_path != "" and "--showcase" in OS.get_cmdline_user_args():
+		# All four roster cars side by side on the start straight.
+		start_match(4, 3, true)
+		for k in cars.size():
+			var i := track.wrapi_idx(-8)
+			cars[k].transform = track.spawn_transform(i, -6.75 + k * 4.5, 0.9)
+		camera.fixed = true
+		camera.global_position = track.point(-8) + track.fwd(-8) * 13.0 + track.right(-8) * 2.5 + Vector3.UP * 3.6
+		camera.look_at(track.point(-8) - track.fwd(-8) * 1.0 + Vector3.UP * 0.4, Vector3.UP)
+		camera.fov = 58.0
 	elif _shot_path != "" and not "--menu" in OS.get_cmdline_user_args():
 		var shot_laps := 3
 		for arg in OS.get_cmdline_user_args():
@@ -84,6 +104,14 @@ func _ready() -> void:
 				shot_laps = int(arg.substr(7))
 		start_match(4, shot_laps)
 		human.controller = AIController.new(track, 0.0, 1.0)
+		camera.process_mode = Node.PROCESS_MODE_ALWAYS  # keeps framing while a capture pauses the game
+		if "--loopcam" in OS.get_cmdline_user_args():
+			# Outside view of the loop, from beside it.
+			camera.fixed = true
+			var c := Vector3(Track.LOOP_OFFSET * 0.5, Track.LOOP_RADIUS, Track.LOOP_CENTER_Z)
+			camera.global_position = c + Vector3(-62, 4, 22)
+			camera.look_at(c + Vector3(0, -2, 0), Vector3.UP)
+			camera.fov = 62.0
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--view-yaw="):
 				camera.view_yaw = deg_to_rad(float(arg.substr(11)))
@@ -128,6 +156,10 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 		var is_player := (k == num_players - 1) and not all_ai
 		car.is_human = is_player
 		car.body_color = CAR_COLORS[k % CAR_COLORS.size()]
+		# One model per grid slot, never repeated: the player always drives
+		# roster car 0, the AIs take the rest in order.
+		var ai_slot := k if k < num_players - 1 or all_ai else -1
+		car.model_index = 0 if is_player else (ai_slot + (0 if all_ai else 1))
 		car.display_name = "YOU" if is_player else (AI_NAMES[k] if k < AI_NAMES.size() else "AI %d" % k)
 		var row := k / 2
 		var start_idx := track.wrapi_idx(-6 - row * 5)
@@ -196,7 +228,15 @@ func _physics_process(dt: float) -> void:
 
 
 
+var _dbg_t := 0
 func _update_progress(car: Car) -> void:
+	if "--debugcork" in OS.get_cmdline_user_args() and car == cars[0] and car.track_index > track.cork_range.y - 12 and car.track_index < track.cork_range.y + 40 and car.respawns < 1:
+		_dbg_t += 1
+		if _dbg_t % 6 == 0:
+			var b := car.global_transform.basis
+			print("[cork] idx=%d pos=%s v=%.1f wheels=%d up=%s road_up=%s contacts=%d" % [car.track_index, str(car.global_position.snapped(Vector3.ONE * 0.1)), car.linear_velocity.length(), car.wheels_on, str(b.y.snapped(Vector3.ONE * 0.01)), str(track.up_at(car.track_index).snapped(Vector3.ONE * 0.01)), car.get_contact_count()])
+	if "--debugair" in OS.get_cmdline_user_args() and car.wheels_on == 0 and car.track_index > track.cork_range.x and car.track_index < track.cork_range.y + 45:
+		print("[air] %s idx=%d pos=%s v=%s up=%s road_up=%s contacts=%d" % [car.display_name, car.track_index, str(car.global_position.snapped(Vector3.ONE * 0.1)), str(car.linear_velocity.snapped(Vector3.ONE * 0.1)), str(car.global_transform.basis.y.snapped(Vector3.ONE * 0.01)), str(track.up_at(car.track_index).snapped(Vector3.ONE * 0.01)), car.get_contact_count()])
 	var n := track.count
 	var idx := track.nearest_index(car.global_position, car.track_index)
 	var d := idx - car.track_index
@@ -220,6 +260,8 @@ func _update_progress(car: Car) -> void:
 
 
 func respawn_car(car: Car) -> void:
+	if _autotest:
+		print("[respawn] %s at idx=%d pos=%s y=%.1f" % [car.display_name, car.track_index, str(car.global_position.snapped(Vector3.ONE)), car.global_position.y])
 	var i := car.safe_index
 	if track.distance_to_gap(i) < 90.0 or track.is_gap(i):
 		i = track.wrapi_idx(track.gap_start - 60)  # give a run-up for the jump
@@ -322,6 +364,8 @@ func _run_tests(dt: float) -> void:
 			get_tree().quit(0 if state == State.DONE else 1)
 	elif _mechtest:
 		_mech_step()
+	elif _shot_path != "" and _shot_at != "":
+		_triggered_shot(dt)
 	elif _shot_path != "":
 		if _test_time > _shot_time:
 			var img := get_viewport().get_texture().get_image()
@@ -375,3 +419,50 @@ func _mech_step() -> void:
 		print("[mechtest] ", _mech)
 		print("[mechtest] jump=%s double_jump=%s air_roll=%s boost=%s" % [ok_jump, ok_dj, ok_roll, ok_boost])
 		get_tree().quit(0 if (ok_jump and ok_dj and ok_roll and ok_boost) else 1)
+
+
+## Pauses the game, waits for the frame to be drawn, saves it, then resumes
+## (or quits). Used for screenshots tied to a moment on track.
+func _capture(path: String, then_quit: bool) -> void:
+	_capturing = true
+	get_tree().paused = true
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
+	print("[shot] saved ", path)
+	if then_quit:
+		get_tree().quit()
+		return
+	get_tree().paused = false
+	_capturing = false
+
+
+func _triggered_shot(dt: float) -> void:
+	if _capturing or human == null or state != State.RACING:
+		return
+	var idx := human.track_index
+	match _shot_at:
+		"loop":
+			if absi(idx - track.loop_top) <= 1 and human.progress > 0.0:
+				_capture(_shot_path, true)
+		"cork":
+			if absi(idx - track.cork_mid) <= 1:
+				_capture(_shot_path, true)
+		"air":
+			# Off the jump ramp: double jump and hold air roll right, capturing
+			# three frames as the car rotates.
+			if _stunt_t < 0.0 and track.is_gap(idx) and human.wheels_on == 0:
+				_stunt_t = 0.0
+				human.controller = null
+				human.in_throttle = 0.0
+				human.in_steer = 0.0
+				human.in_pitch = 0.0
+				human.in_boost = false
+				human.jump_queued = true
+			if _stunt_t >= 0.0:
+				_stunt_t += dt
+				human.in_roll = 1.0
+				var times := [0.12, 0.26, 0.4]
+				if _stunt_shots < times.size() and _stunt_t >= times[_stunt_shots]:
+					_stunt_shots += 1
+					_capture(_shot_path.replace(".png", "_%d.png" % _stunt_shots), _stunt_shots == times.size())

@@ -14,18 +14,27 @@ const RING_FRACTIONS := [0.16, 0.36, 0.64, 0.8, 0.94]
 const SPACING := 2.0
 const LAYER_TRACK := 1
 
-## Control points (x, y, z) in metres. Start line sits at the origin,
-## cars launch toward -Z. The tight cluster around x=170 is the ramp:
-## lip at z=-42, an invisible apex inside the gap, landing at z=-16.
-const CONTROL_POINTS := [
-	Vector3(0, 0, 30), Vector3(0, 0, -60), Vector3(6, 0, -150), Vector3(36, 0, -214),
-	Vector3(96, 0, -236), Vector3(150, 1, -206), Vector3(170, 3, -140), Vector3(170, 6.5, -80),
-	Vector3(170, 10, -42), Vector3(170, 12.5, -29), Vector3(170, 8.5, -16), Vector3(170, 4, 20),
-	Vector3(164, 1, 80), Vector3(134, 2, 124), Vector3(86, 5, 140), Vector3(40, 2, 116),
-	Vector3(14, 0, 80)]
-const GAP_START_XZ := Vector2(170, -42)
-const GAP_END_XZ := Vector2(170, -16)
-const BOOST_PAD_FRACTIONS := [0.06, 0.30, 0.47, 0.70, 0.86]
+## Track layout lives in _layout(): control points (x, y, z in metres) with a
+## roll angle each. Roll tilts the road around its direction of travel:
+## positive tilts the road surface toward the driver's right (banks a right
+## turn). The start line sits at the origin; cars launch toward -Z.
+const LOOP_RADIUS := 18.0
+const LOOP_OFFSET := 26.0     ## sideways shift across the loop so entry and exit roads clear
+const LOOP_CENTER_Z := -100.0
+const HEARTLINE := 0.9       ## roll axis height above the road (≈ car centre of mass)
+const ROAD_STRIPS := 6        ## road split across its width so twisted sections stay smooth
+const GAP_START_XZ := Vector2(176, -42)
+const GAP_END_XZ := Vector2(176, -16)
+const BOOST_PAD_FRACTIONS := [0.03, 0.30, 0.47, 0.62, 0.9]
+
+var _cp: Array[Vector3] = []
+var _roll: Array[float] = []
+var _loop_cp := Vector2i(-1, -1)    ## first/last control point of the loop
+var _cork_cp := Vector2i(-1, -1)    ## first/last control point of the corkscrew
+var loop_range := Vector2i(-1, -1)  ## sample indices of the loop (entry..exit)
+var cork_range := Vector2i(-1, -1)  ## sample indices of the corkscrew
+var loop_top := -1                  ## sample index at the top of the loop
+var cork_mid := -1                  ## sample index where the corkscrew is upside down
 
 var points := PackedVector3Array()
 var fwds := PackedVector3Array()
@@ -66,10 +75,59 @@ func _cr_point(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> 
 	return b1 * ((t2 - tt) / (t2 - t1)) + b2 * ((tt - t1) / (t2 - t1))
 
 
+func _add(p: Vector3, roll_deg := 0.0) -> void:
+	_cp.append(p)
+	_roll.append(roll_deg)
+
+
+func _layout() -> void:
+	_cp.clear()
+	_roll.clear()
+	# Start straight.
+	_add(Vector3(0, 0, 40))
+	_add(Vector3(0, 0, 0))
+	_add(Vector3(0, 0, -50))
+	# Vertical loop: a helix turn that climbs 2R and drifts LOOP_OFFSET sideways.
+	_loop_cp.x = _cp.size()
+	for k in 13:
+		var th := TAU * k / 12.0
+		_add(Vector3(LOOP_OFFSET * th / TAU, LOOP_RADIUS - LOOP_RADIUS * cos(th), LOOP_CENTER_Z - LOOP_RADIUS * sin(th)))
+	_loop_cp.y = _cp.size() - 1
+	# Exit straight, then a long banked right-hander.
+	_add(Vector3(LOOP_OFFSET, 0, -150))
+	_add(Vector3(LOOP_OFFSET + 8, 0, -196), 8.0)
+	_add(Vector3(68, 0, -236), 22.0)
+	_add(Vector3(120, 0, -248), 24.0)
+	_add(Vector3(162, 1, -214), 18.0)
+	# Ramp straight with the jump gap (apex point sits inside the gap).
+	_add(Vector3(176, 3, -150))
+	_add(Vector3(176, 6.5, -80))
+	_add(Vector3(176, 10, -42))
+	_add(Vector3(176, 12.5, -29))
+	_add(Vector3(176, 8.5, -16))
+	_add(Vector3(176, 4, 20))
+	# Banked right onto the back straight.
+	_add(Vector3(170, 1, 80), 16.0)
+	_add(Vector3(150, 2, 120), 20.0)
+	# Corkscrew: the road rolls a full 360 degrees around the driving line.
+	_cork_cp.x = _cp.size()
+	_add(Vector3(134, 4, 136), 0.0)
+	_add(Vector3(109, 5, 137), 90.0)
+	_add(Vector3(84, 6, 137), 180.0)
+	_add(Vector3(59, 5, 137), 270.0)
+	_add(Vector3(34, 4, 136), 360.0)
+	_cork_cp.y = _cp.size() - 1
+	_add(Vector3(16, 3, 133))           # settle straight after the corkscrew
+	_add(Vector3(4, 2, 112), 20.0)
+	_add(Vector3(0, 0.5, 82), 10.0)
+
+
 func _sample_spline() -> void:
-	var cp := CONTROL_POINTS
+	_layout()
+	var cp := _cp
 	var n := cp.size()
 	var dense := PackedVector3Array()
+	var dense_param := PackedFloat32Array()   # control-point parameter (i + t)
 	for i in n:
 		var p0: Vector3 = cp[(i - 1 + n) % n]
 		var p1: Vector3 = cp[i]
@@ -77,45 +135,163 @@ func _sample_spline() -> void:
 		var p3: Vector3 = cp[(i + 2) % n]
 		for s in 80:
 			dense.append(_cr_point(p0, p1, p2, p3, s / 80.0))
-	# Resample at uniform arc length.
+			dense_param.append(i + s / 80.0)
+	# Resample at uniform arc length, carrying the parameter along.
 	var raw := PackedVector3Array()
+	var raw_param := PackedFloat32Array()
 	raw.append(dense[0])
+	raw_param.append(dense_param[0])
 	var carry := 0.0
 	var total := 0.0
 	for i in range(1, dense.size() + 1):
 		var a := dense[i - 1]
 		var b := dense[i % dense.size()]
+		var pa := dense_param[i - 1]
+		var pb := dense_param[i % dense.size()] if i < dense.size() else float(n)
 		var seg := a.distance_to(b)
 		total += seg
 		var d := SPACING - carry
 		while d <= seg:
 			raw.append(a.lerp(b, d / seg))
+			raw_param.append(lerpf(pa, pb, d / seg))
 			d += SPACING
 		carry = seg - (d - SPACING)
 	if raw[raw.size() - 1].distance_to(raw[0]) < SPACING * 0.5:
 		raw.remove_at(raw.size() - 1)
+		raw_param.remove_at(raw_param.size() - 1)
 	length_m = total
 	# Rotate so index 0 is the start line (closest to the origin).
 	var start := 0
 	var best := INF
 	for i in raw.size():
-		var dd := Vector2(raw[i].x, raw[i].z).length()
+		var dd := raw[i].length()
 		if dd < best:
 			best = dd
 			start = i
 	count = raw.size()
 	points.resize(count)
+	var param := PackedFloat32Array()
+	param.resize(count)
 	for i in count:
 		points[i] = raw[(i + start) % count]
+		param[i] = raw_param[(i + start) % count]
+	_build_frames(param)
+
+
+func _range_for_cps(param: PackedFloat32Array, cps: Vector2i) -> Vector2i:
+	var r := Vector2i(-1, -1)
+	for i in count:
+		if param[i] >= cps.x and param[i] <= cps.y:
+			if r.x < 0:
+				r.x = i
+			r.y = i
+	return r
+
+
+## Builds forward/right/up per sample. Normal road: up from world-up. In the
+## loop: parallel-transport the up vector (it turns over the top), with the
+## leftover twist spread evenly. Then roll (banking / corkscrew) is applied.
+func _build_frames(param: PackedFloat32Array) -> void:
 	fwds.resize(count)
 	rights.resize(count)
 	ups.resize(count)
 	for i in count:
 		var f := (points[(i + 1) % count] - points[(i - 1 + count) % count]).normalized()
-		var r := f.cross(Vector3.UP).normalized()
 		fwds[i] = f
+		var r := f.cross(Vector3.UP)
+		if r.length() < 0.2:
+			r = Vector3.RIGHT
+		r = r.normalized()
 		rights[i] = r
 		ups[i] = r.cross(f).normalized()
+
+	loop_range = _range_for_cps(param, Vector2i(_loop_cp.x, _loop_cp.y))
+	cork_range = _range_for_cps(param, Vector2i(_cork_cp.x, _cork_cp.y))
+	var a := loop_range.x
+	var b := loop_range.y
+	if a >= 0 and b > a:
+		var pt := ups.duplicate()
+		for i in range(a + 1, b + 1):
+			var axis := fwds[i - 1].cross(fwds[i])
+			var u: Vector3 = pt[i - 1]
+			if axis.length() > 1e-7:
+				u = u.rotated(axis.normalized(), fwds[i - 1].angle_to(fwds[i]))
+			pt[i] = (u - fwds[i] * u.dot(fwds[i])).normalized()
+		# Twist needed at the exit to meet the normal frame again.
+		var fe := fwds[b]
+		var twist := atan2(fe.dot(pt[b].cross(ups[b])), pt[b].dot(ups[b]))
+		for i in range(a, b + 1):
+			var u: Vector3 = pt[i].rotated(fwds[i], twist * float(i - a) / float(b - a))
+			ups[i] = u
+			rights[i] = fwds[i].cross(u).normalized()
+		var highest := -INF
+		for i in range(a, b + 1):
+			if points[i].y > highest:
+				highest = points[i].y
+				loop_top = i
+
+	# Roll from control points (smoothstep between them, shortest way round).
+	var n := _cp.size()
+	for i in count:
+		var ci := int(floor(param[i])) % n
+		var t: float = param[i] - floor(param[i])
+		var r0: float = _roll[ci]
+		var r1: float = _roll[(ci + 1) % n]
+		var delta := wrapf(r1 - r0, -180.0, 180.0)
+		# Banks ease in/out; big rolls (corkscrew) turn at a constant rate.
+		var ease := t if absf(delta) >= 60.0 else smoothstep(0.0, 1.0, t)
+		var roll := deg_to_rad(r0 + delta * ease)
+		if absf(roll) < 1e-4:
+			continue
+		var u := ups[i]
+		var r := rights[i]
+		ups[i] = (u * cos(roll) + r * sin(roll)).normalized()
+		rights[i] = (r * cos(roll) - u * sin(roll)).normalized()
+		# Heartline roll: rotate around a line at car-centre height, not the
+		# road surface, so rolling doesn't fling cars off the deck.
+		points[i] += (u - ups[i]) * HEARTLINE
+	# The heartline shift moved the road; re-derive forward from the final
+	# points and re-orthogonalise so surface and frame agree exactly.
+	for i in count:
+		var f := (points[(i + 1) % count] - points[(i - 1 + count) % count]).normalized()
+		var u := (ups[i] - f * ups[i].dot(f)).normalized()
+		fwds[i] = f
+		ups[i] = u
+		rights[i] = f.cross(u).normalized()
+	if cork_range.x >= 0:
+		var lowest := INF
+		for i in range(cork_range.x, cork_range.y + 1):
+			if ups[i].y < lowest:
+				lowest = ups[i].y
+				cork_mid = i
+
+
+## True within `margin` samples of the loop or the corkscrew.
+func near_feature(i: int, margin: int) -> bool:
+	i = posmod(i, count)
+	for r in [loop_range, cork_range]:
+		if r.x >= 0 and i >= r.x - margin and i <= r.y + margin:
+			return true
+	return false
+
+
+## True if another stretch of road passes within a deck-width of this
+## sample's column (pylons would pierce it).
+func _road_above_or_below(i: int) -> bool:
+	var p := points[i]
+	for j in range(0, count, 2):
+		if absi(j - i) < 20 or absi(j - i) > count - 20:
+			continue
+		var q := points[j]
+		if Vector2(p.x - q.x, p.z - q.z).length() < WIDTH * 0.75 and q.y < p.y:
+			return true
+	return false
+
+
+## True where the road is near-upright (used to keep pads, pylons and rings
+## off the loop and corkscrew).
+func is_upright(i: int) -> bool:
+	return ups[posmod(i, count)].y > 0.9
 
 
 func _find_gap() -> void:
@@ -220,7 +396,11 @@ func _build_road_and_walls() -> void:
 		var rj := points[j] + rights[j] * half
 		var v0 := dist
 		var v1 := dist + seg
-		_quad(road, faces, li, ri, rj, lj, ups[i], ups[j], Vector2(0, v0), Vector2(1, v0), Vector2(1, v1), Vector2(0, v1))
+		for k in ROAD_STRIPS:
+			var u0 := float(k) / ROAD_STRIPS
+			var u1 := float(k + 1) / ROAD_STRIPS
+			_quad(road, faces, li.lerp(ri, u0), li.lerp(ri, u1), lj.lerp(rj, u1), lj.lerp(rj, u0), ups[i], ups[j],
+					Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1))
 		# Walls (inner faces), u = distance along, v = 0 bottom .. 1 top.
 		var hi := ups[i] * WALL_HEIGHT
 		var hj := ups[j] * WALL_HEIGHT
@@ -329,6 +509,8 @@ func _build_boost_pads() -> void:
 	var shader := load("res://shaders/boost_pad.gdshader")
 	for f in BOOST_PAD_FRACTIONS:
 		var i := int(f * count)
+		while near_feature(i, 12) or is_gap(i):
+			i = wrapi_idx(i + 5)
 		for lateral in [-4.5, 4.5]:
 			var mi := MeshInstance3D.new()
 			var pm := PlaneMesh.new()
@@ -425,7 +607,7 @@ func _build_rails() -> void:
 func _build_pylons() -> void:
 	var cols := []
 	for i in range(0, count, PYLON_EVERY):
-		if is_gap(i):
+		if is_gap(i) or not is_upright(i) or _road_above_or_below(i):
 			continue
 		cols.append(i)
 	var mm := MultiMesh.new()
@@ -465,7 +647,7 @@ func _build_rings() -> void:
 	var colors := [Color(0.1, 0.9, 1.0), Color(1.0, 0.3, 0.8)]
 	for n in RING_FRACTIONS.size():
 		var i := int(RING_FRACTIONS[n] * count)
-		if is_gap(i) or distance_to_gap(i) < 60.0:
+		if is_gap(i) or distance_to_gap(i) < 60.0 or near_feature(i, 25):
 			continue
 		for layer in 2:
 			var tm := TorusMesh.new()

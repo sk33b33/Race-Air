@@ -9,7 +9,7 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
 
 ## Graphics
 - **Renderer:** Forward+ with ACES tonemapping, bloom, screen-space reflections on the glossy road, SSAO, volumetric fog and soft moonlight shadows.
-- **Cars:** every racer drives the same detailed car model, the *2013 Volkswagen Golf Design Vision GTI* by Ddiaz Design. Each racer gets its own clear-coat paint colour and glowing trim. The model's own wheels spin, steer and move with the suspension. Each car also has underglow and headlights.
+- **Cars:** each grid slot gets a different car, so no model appears twice in a race. You drive the Golf GTI. The AIs drive the Focus RS, the Roadster and (in 4-car races) a 4th car: Race Air's own original car, until the Porsche 911 Turbo model is added. Each car is recoloured per racer, and its own wheels spin, steer and move with the suspension. The roster is in `scripts/car_roster.gd`.
 - **Car effects:** boost exhaust particles and light, light trails at speed, shock rings on jump and double jump, and sparks on hard landings.
 - **Track:** a road deck with panel detail, lane dashes and edge lights that pulse forward. Hex-pattern energy-glass barriers with neon tube rails, support pylons, holographic rings, and a lit underside you see when jumping the gap.
 - **World:** a procedural night sky with stars, nebula and a ringed planet. Below the track is a city skyline with randomly lit windows, blinking roof beacons and holo billboards, over a pulsing grid floor.
@@ -19,7 +19,11 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
   - **CAMERA FX: ON/OFF**: turns off shake, speed lines and FOV kick, if they make you motion-sick.
 
 ## Credits and licence
-The car model is **"2013 Volkswagen Golf Design Vision GTI" by Ddiaz Design** ([skfb.ly/pQDEW](https://skfb.ly/pQDEW)), licensed **CC BY-NC-SA 4.0**. Because of that licence, builds that include it are **non-commercial only**. See [CREDITS.md](CREDITS.md) for details.
+The car models are third-party assets:
+- *2013 Volkswagen Golf Design Vision GTI* and *2009 Ford Focus RS* by Ddiaz Design, both CC BY-NC-SA 4.0.
+- *2008 Tesla Roadster* by the 86 guy, CC BY 4.0.
+
+Because of the NonCommercial licences, builds that include them are **non-commercial only**. See [CREDITS.md](CREDITS.md).
 
 ## Run it
 1. Install [Godot 4.5](https://godotengine.org/download) (the standard build; you don't need .NET).
@@ -31,7 +35,7 @@ The first time you open the project, Godot imports it. That creates the `.godot/
 ## How a match works
 - In the main menu, pick **3 racers** (you + 2 AI) or **4 racers** (you + 3 AI), and 1–9 laps (default 3).
 - After a 3‑2‑1 countdown, race around the circuit. Your place, lap, time, speed and boost show on the HUD.
-- The circuit has a **ramp with a gap**. Hit it fast and boost into it. If you come up short, use your double jump.
+- The circuit (about 1.1 km) has a **36 m vertical loop** right after the start, **banked turns**, a **ramp with a gap** (hit it fast and boost; if you come up short, use your double jump) and a **360° corkscrew** where you drive upside down. While your wheels are on the road, gravity pulls you toward the road surface, so you stay on through the loop and corkscrew. In the air, normal gravity takes over again.
 - **Boost pads** (orange chevrons) refill 40 boost. Boost also recharges slowly while your wheels are on the ground.
 - If you fall off the track or get stuck, press **R** to respawn. A fall respawns you automatically. You respawn rolling, and before the ramp you get a run-up.
 - When you finish, the autopilot drives your car while the AI finish. Then the results appear: **Race Again** or **Main Menu**.
@@ -59,8 +63,9 @@ project.godot          Godot project (120 Hz physics, physics interpolation on)
 scenes/main.tscn       Entry scene (everything else is built in code)
 scripts/main.gd        Race manager: menu → countdown → race → results, progress, places, respawn
 scripts/car.gd         Arcade car physics: raycast suspension, drive, grip, boost, jump/double jump, air control
-scripts/car_visuals.gd Loads/recolours the car model, rigs its wheels, lights, boost particles, trails, jump/landing FX (visual only)
-assets/models/         Car model (golf_gti.glb) and its extracted textures
+scripts/car_roster.gd  The cars: one model per grid slot (file, wheel names, paint materials, credit)
+scripts/car_visuals.gd Loads/fits/recolours each car model, rigs its wheels, lights, boost particles, trails, jump/landing FX (visual only)
+assets/models/         Car models (.glb) and their extracted textures
 scripts/light_trail.gd Light-trail ribbons
 scripts/world_builder.gd  Environment/post-processing, sky, skyline city, billboards, quality switch
 scripts/screen_fx.gd   Speed lines / boost tint / vignette overlay

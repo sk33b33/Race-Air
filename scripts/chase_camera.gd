@@ -1,7 +1,7 @@
 class_name ChaseCamera
 extends Camera3D
-## Third-person chase camera. Follows the car's flattened heading (or its
-## travel direction while airborne, so air rolls don't spin the view),
+## Third-person chase camera. Rolls with the car on the road (loops,
+## corkscrew, banking), stays level in the air so air rolls read clearly,
 ## widens FOV with speed and boost. With no target it orbits the track.
 
 var target: Car = null
@@ -9,9 +9,11 @@ var orbit_center := Vector3(85, 0, -50)
 var reduced_effects := false
 var view_yaw := 0.0       ## rotates the chase view around the car (screenshots/showcase)
 var view_distance := 0.0  ## extra distance added to the chase distance
+var fixed := false        ## true: leave the camera where it was placed (showcase shots)
 
 var _dir := Vector3.FORWARD
-var _smooth_y := 0.0
+var _up := Vector3.UP
+var _smooth_pos := Vector3.ZERO
 var _orbit := 0.0
 var _trauma := 0.0
 var _shake_t := 0.0
@@ -33,15 +35,20 @@ func _ready() -> void:
 func snap() -> void:
 	if target == null:
 		return
-	var f := -target.global_transform.basis.z
-	f.y = 0.0
-	if f.length() > 0.1:
-		_dir = f.normalized()
-	_smooth_y = target.global_position.y
+	_dir = -target.global_transform.basis.z
+	_up = Vector3.UP
+	_smooth_pos = target.global_position
 	_process(0.0)
 
 
+## Frame-rate independent smoothing factor.
+static func _k(rate: float, delta: float) -> float:
+	return 1.0 - exp(-rate * delta) if delta > 0.0 else 1.0
+
+
 func _process(delta: float) -> void:
+	if fixed:
+		return
 	if target == null or not is_instance_valid(target):
 		_orbit += delta * 0.08
 		global_position = orbit_center + Vector3(cos(_orbit) * 260.0, 110.0, sin(_orbit) * 260.0)
@@ -50,23 +57,36 @@ func _process(delta: float) -> void:
 	var t := target.get_global_transform_interpolated()
 	var pos := t.origin
 	var vel := target.linear_velocity
-	var heading := -t.basis.z
-	heading.y = 0.0
-	var flat_vel := Vector3(vel.x, 0.0, vel.z)
-	if target.wheels_on == 0 and flat_vel.length() > 6.0:
-		heading = flat_vel
-	if heading.length() > 0.15:
-		var k := 1.0 - exp(-6.0 * delta) if delta > 0.0 else 1.0
-		_dir = _dir.lerp(heading.normalized(), k).normalized()
-	_smooth_y = lerpf(_smooth_y, pos.y, 1.0 - exp(-9.0 * delta) if delta > 0.0 else 1.0)
+	# On the road the camera rolls with the car (loops, corkscrew, banking).
+	# In the air it eases back to world-up and follows the travel direction,
+	# so air rolls and flips are seen as the car rotating, not the world.
+	var want_up := Vector3.UP
+	var want_dir := -t.basis.z
+	if target.wheels_on >= 2:
+		want_up = t.basis.y.normalized()
+	else:
+		var flat_vel := Vector3(vel.x, 0.0, vel.z)
+		if flat_vel.length() > 6.0:
+			want_dir = flat_vel
+		else:
+			want_dir = Vector3(want_dir.x, 0.0, want_dir.z)
+	_up = _up.lerp(want_up, _k(5.0, delta)).normalized()
+	if want_dir.length() > 0.1:
+		_dir = _dir.lerp(want_dir.normalized(), _k(6.0, delta))
+	_dir = _dir - _up * _dir.dot(_up)
+	if _dir.length() < 0.05:
+		_dir = -t.basis.z - _up * (-t.basis.z).dot(_up)
+	_dir = _dir.normalized()
+	# Smooth only the motion along "up" (suspension bounce), not along the road.
+	var d := pos - _smooth_pos
+	_smooth_pos = pos - _up * d.dot(_up) * (1.0 - _k(9.0, delta))
 
 	var speed := vel.length()
 	var dist := 7.8 + speed * 0.045 + view_distance
-	var view_dir := _dir.rotated(Vector3.UP, view_yaw)
-	var eye := Vector3(pos.x, _smooth_y, pos.z) - view_dir * dist + Vector3.UP * 2.7
-	global_position = eye
+	var view_dir := _dir.rotated(_up, view_yaw)
+	global_position = _smooth_pos - view_dir * dist + _up * 2.7
 	var look_ahead := 6.0 if view_yaw == 0.0 else 0.0
-	look_at(Vector3(pos.x, _smooth_y, pos.z) + _dir * look_ahead + Vector3.UP * 0.9, Vector3.UP)
+	look_at(_smooth_pos + _dir * look_ahead + _up * 0.9, _up)
 	# Boost adds a faint constant rumble on top of event shake.
 	var rumble := 0.04 if target.boosting and not reduced_effects else 0.0
 	_trauma = maxf(0.0, _trauma - delta * 1.6)

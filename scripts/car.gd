@@ -21,6 +21,8 @@ signal landed(air_time: float)  ## emitted on touchdown after real airtime
 @export var spring_strength := 15000.0
 @export var spring_damping := 2600.0
 @export var downforce := 6.0            ## m/s^2 pushed into the ground when grounded
+@export var stick_time := 0.3           ## s that surface gravity persists after losing contact
+@export var align_rate := 22.0          ## rad/s per rad: how hard the chassis aligns to the road normal
 # --- Driving ----------------------------------------------------------------
 @export var max_speed := 42.0           ## m/s without boost (~151 km/h)
 @export var accel := 24.0
@@ -52,6 +54,7 @@ const BOOST_MAX := 100.0
 
 var display_name := "Car"
 var body_color := Color.WHITE
+var model_index := 0   ## CarRoster entry used for this car's body (visual only)
 var is_human := false
 var controller = null  ## PlayerController / AIController (anything with update(car, dt))
 
@@ -91,6 +94,11 @@ var wheel_dist := [0.9, 0.9, 0.9, 0.9]  ## per-wheel ray hit distance (read by v
 var visuals: CarVisuals
 var _pending_reset = null
 var _was_grounded := false
+var _gravity := 9.8
+var _last_ground_n := Vector3.UP
+var _prev_ground_n := Vector3.UP
+var _since_ground := 10.0
+var _smooth_n := Vector3.UP   ## low-passed road normal (raw ray normals jitter on twisted road)
 
 
 func _ready() -> void:
@@ -106,6 +114,10 @@ func _ready() -> void:
 	pm.friction = 0.15
 	pm.bounce = 0.05
 	physics_material_override = pm
+	# Gravity is applied in _integrate_forces: toward the road surface while
+	# driving (so loops and the corkscrew hold you), world-down when airborne.
+	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+	gravity_scale = 0.0
 	_build_body()
 
 
@@ -183,8 +195,35 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var gfrac := wheels_on / 4.0
 	jump_cooldown = maxf(0.0, jump_cooldown - dt)
 
-	if grounded:
+	# --- Gravity: surface-relative while in contact ---------------------------
+	if wheels_on > 0:
 		ground_n = ground_n.normalized()
+		if _since_ground > 0.2:
+			_smooth_n = ground_n  # fresh contact: no history to filter
+		_smooth_n = _smooth_n.lerp(ground_n, 1.0 - exp(-30.0 * dt)).normalized()
+		ground_n = _smooth_n
+		_last_ground_n = ground_n
+		_since_ground = 0.0
+	else:
+		_since_ground += dt
+	var g_dir := Vector3.DOWN
+	if wheels_on > 0 or (_since_ground < stick_time and jump_cooldown <= 0.0):
+		g_dir = -_last_ground_n
+	v += g_dir * _gravity * dt
+
+	if grounded:
+		# Surface following: when the road normal turns (loop, corkscrew,
+		# banking) rotate velocity with it, so speed is kept and the springs
+		# only ever carry the car's weight.
+		var turn_axis := _prev_ground_n.cross(ground_n)
+		var turn_ang := _prev_ground_n.angle_to(ground_n)
+		if _was_grounded and turn_ang > 0.0005 and turn_ang < 0.6 and turn_axis.length() > 1e-6:
+			turn_axis = turn_axis.normalized()
+			v = v.rotated(turn_axis, turn_ang)
+		else:
+			turn_axis = Vector3.ZERO
+			turn_ang = 0.0
+		_prev_ground_n = ground_n
 		var fwd_g := (fwd - ground_n * fwd.dot(ground_n)).normalized()
 		var right_g := fwd_g.cross(ground_n)
 		var fwd_speed := v.dot(fwd_g)
@@ -228,10 +267,23 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var target_yaw := -steer * rate * dir_sign
 		var cur_yaw := av.dot(ground_n)
 		av += ground_n * (target_yaw - cur_yaw) * minf(1.0, 12.0 * dt)
-		# Settle pitch/roll wobble a little while planted.
+		# Chassis pitch/roll: follow the road's own rotation plus a spring
+		# toward the road normal (replaces simple damping so loops work).
 		var tilt := av - ground_n * av.dot(ground_n)
-		av -= tilt * minf(1.0, 3.0 * dt) * gfrac
+		var tilt_target := turn_axis * (turn_ang / dt) + up.cross(ground_n) * align_rate
+		tilt_target -= ground_n * tilt_target.dot(ground_n)
+		av += (tilt_target - tilt) * minf(1.0, 30.0 * dt) * gfrac
+	elif wheels_on == 1 or (_since_ground < stick_time and jump_cooldown <= 0.0):
+		# Briefly lost contact (bump, twisting road): keep pulling toward the
+		# road and turn the chassis back onto it instead of free air control.
+		_prev_ground_n = _last_ground_n
+		var tilt := av - _last_ground_n * av.dot(_last_ground_n)
+		var tilt_target := up.cross(_last_ground_n) * align_rate
+		av += (tilt_target - tilt) * minf(1.0, 30.0 * dt)
+		if wheels_on == 0:
+			air_time += dt
 	elif wheels_on == 0:
+		_prev_ground_n = _last_ground_n
 		air_time += dt
 		# Air control: pitch (X), yaw (Y), air roll (Z) in local space.
 		var lav := b.transposed() * av
