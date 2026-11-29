@@ -2,12 +2,16 @@ shader_type spatial;
 // Skyscraper facade for MultiMesh towers: dark glass with a grid of
 // randomly lit windows, vertical light seams and a glowing crown.
 // INSTANCE_CUSTOM.rgb = accent colour, .a = random seed.
+// Windows use interior mapping: the view ray is traced into a fake box room
+// behind each window, so you see back walls, side walls, floors and ceiling
+// lights in perspective as you move.
 
 group_uniforms facade;
 uniform vec3 facade_color : source_color = vec3(0.025, 0.03, 0.055);
 uniform vec2 window_size = vec2(3.0, 4.0);   // metres per window cell (width, height)
 uniform float lit_fraction : hint_range(0.0, 1.0) = 0.33;
 uniform float window_energy = 2.2;
+uniform float room_depth = 1.2;              // fake room depth, in window widths (interior mapping)
 group_uniforms;
 
 varying vec3 world_pos;
@@ -28,25 +32,58 @@ void vertex() {
 	top_y = (MODEL_MATRIX * vec4(0.0, 0.5, 0.0, 1.0)).y;
 }
 
+// Interior mapping: trace the view ray from the window (cell position f,
+// depth 0) into a unit-wide room of depth room_depth; return a shade per
+// surface hit (back wall brightest, floor darkest) and the hit point.
+vec4 room(vec2 f, vec3 d) {
+	vec3 o = vec3(f, 0.0);
+	float tx = ((d.x > 0.0 ? 1.0 : 0.0) - o.x) / (abs(d.x) > 1e-4 ? d.x : 1e-4);
+	float ty = ((d.y > 0.0 ? 1.0 : 0.0) - o.y) / (abs(d.y) > 1e-4 ? d.y : 1e-4);
+	float tz = room_depth / max(d.z, 1e-4);
+	float t = min(min(tx, ty), tz);
+	vec3 p = o + d * t;
+	float shade = 1.0;                         // back wall
+	if (t == tx) shade = 0.6;                  // side walls
+	else if (t == ty) shade = d.y > 0.0 ? 0.9 : 0.35;   // ceiling / floor
+	return vec4(p, shade);
+}
+
 void fragment() {
 	// Facade coordinates: horizontal along the face, vertical = world height.
-	float horiz = abs(obj_normal.x) > 0.5 ? world_pos.z : world_pos.x;
+	bool x_face = abs(obj_normal.x) > 0.5;
+	float horiz = x_face ? world_pos.z : world_pos.x;
 	vec2 cell_uv = vec2(horiz, world_pos.y) / window_size;
 	vec2 cell = floor(cell_uv);
 	vec2 f = fract(cell_uv);
 	float is_side = 1.0 - step(0.5, abs(obj_normal.y));
-	float frame = step(0.18, f.x) * step(f.x, 0.82) * step(0.2, f.y) * step(f.y, 0.75);
+	float frame = step(0.12, f.x) * step(f.x, 0.88) * step(0.15, f.y) * step(f.y, 0.85);
 	float rnd = hash12(cell + custom.a * 97.0 + obj_normal.xz * 13.0);
-	float lit = step(1.0 - lit_fraction, rnd) * frame * is_side;
+	float lit = step(1.0 - lit_fraction, rnd);
 	vec3 warm = vec3(1.0, 0.78, 0.5);
 	vec3 win_col = mix(warm, custom.rgb, step(0.75, hash12(cell + 3.7)));
-	// Vertical accent seams on a few towers.
+	// View ray in the facade's frame: along the face, up, into the building.
+	vec3 dir = normalize(world_pos - CAMERA_POSITION_WORLD);
+	vec3 t_axis = x_face ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+	vec3 n = normalize(obj_normal);
+	vec3 d = vec3(dot(dir, t_axis) / window_size.x, dot(dir, vec3(0.0, 1.0, 0.0)) / window_size.y, dot(dir, -n) / window_size.x);
+	// Map the window opening (frame 0.12..0.88) to the room's 0..1.
+	vec2 wf = clamp((f - vec2(0.12, 0.15)) / vec2(0.76, 0.7), 0.0, 1.0);
+	vec4 r = room(wf, normalize(d));
+	float ceiling_light = (1.0 - smoothstep(0.08, 0.14, abs(r.x - 0.5))) * step(0.99, r.y) * lit;
+	// A silhouette (furniture / person) on the back wall in some rooms.
+	float on_back_wall = step(0.999 * room_depth, r.z);
+	float figure_x = 0.2 + fract(hash12(cell) * 3.0) * 0.6;
+	float figure = step(0.6, hash12(cell + 11.0)) * on_back_wall
+			* (1.0 - smoothstep(0.08, 0.1, abs(r.x - figure_x))) * step(r.y, 0.55);
+	vec3 interior = win_col * r.w * (lit * (0.45 + rnd * 0.55) + (1.0 - lit) * 0.035);
+	interior *= 1.0 - figure * 0.85;
+	interior += win_col * ceiling_light * 1.5;
+	// Vertical accent seams on a few towers; crown glow near the top edge.
 	float seam = step(0.97, fract(horiz / 12.0)) * step(0.5, custom.a) * is_side;
-	// Crown glow near the top edge.
 	float crown = smoothstep(top_y - 2.5, top_y - 0.5, world_pos.y) * is_side;
 	ALBEDO = facade_color;
 	METALLIC = 0.6;
-	ROUGHNESS = 0.25;
-	EMISSION = win_col * lit * window_energy * (0.4 + rnd * 0.6)
+	ROUGHNESS = mix(0.25, 0.05, frame);       // window glass is glossier than the frame
+	EMISSION = interior * frame * is_side * window_energy
 			+ custom.rgb * (seam * 1.5 + crown * 3.0);
 }

@@ -128,7 +128,7 @@ func _build_body() -> void:
 func set_paint_color(col: Color) -> void:
 	car.body_color = col
 	if _paint_mat != null:
-		_paint_mat.albedo_color = col
+		_paint_mat.albedo_color = col.lightened(0.12)
 	if _trim_mat != null:
 		_trim_mat.albedo_color = col.lightened(0.2)
 		_trim_mat.emission = col
@@ -188,15 +188,17 @@ func _recolor(model: Node) -> void:
 	var col := car.body_color
 	var paint := StandardMaterial3D.new()
 	_paint_mat = paint
-	paint.albedo_color = col
-	paint.metallic = 0.55
-	paint.roughness = 0.18
+	# Lighter paint: mostly dielectric clear-coat so the colour reads even
+	# when the dark sky is what the body reflects.
+	paint.albedo_color = col.lightened(0.12)
+	paint.metallic = 0.28
+	paint.roughness = 0.26
 	paint.clearcoat_enabled = true
 	paint.clearcoat = 1.0
 	paint.clearcoat_roughness = 0.05
 	paint.rim_enabled = true
-	paint.rim = 0.25
-	paint.rim_tint = 0.6
+	paint.rim = 0.5
+	paint.rim_tint = 0.4
 	var trim := StandardMaterial3D.new()
 	_trim_mat = trim
 	trim.albedo_color = col.lightened(0.2)
@@ -298,6 +300,17 @@ func _build_lights() -> void:
 	var under := OmniLight3D.new()
 	under.light_color = car.body_color
 	_under_light = under
+	# Soft key light riding above the car so bodies aren't lost on the dark,
+	# glassy track (every car on High, just yours on Low).
+	if Graphics.high_quality or car.is_human:
+		var key := OmniLight3D.new()
+		key.light_color = Color(0.92, 0.95, 1.0)
+		key.light_energy = 1.8
+		key.omni_range = 7.5
+		key.omni_attenuation = 1.4
+		key.position = Vector3(0.6, _ground_y + 3.4, 0.8)
+		key.shadow_enabled = false
+		add_child(key)
 	under.light_energy = 2.2
 	under.omni_range = 4.5
 	under.position = Vector3(0, _ground_y + 0.3, 0)

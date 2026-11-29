@@ -10,6 +10,7 @@ const FLOOR_Y := -40.0
 const ACCENTS := [Color(0.1, 0.85, 1.0), Color(1.0, 0.3, 0.75), Color(1.0, 0.65, 0.15), Color(0.5, 0.35, 1.0)]
 
 var env: Environment
+var cam_attr: CameraAttributesPractical
 var towers := []   ## [position, size] of every skyline block (scenery adds screens/antennas)
 var moon: DirectionalLight3D
 
@@ -19,6 +20,7 @@ func build() -> void:
 	_build_floor()
 	_build_city()
 	_build_billboards()
+	_build_megastructures()
 	apply_quality()
 
 
@@ -34,7 +36,7 @@ func _build_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.6
 	env.ambient_light_color = Color(0.3, 0.32, 0.55)
-	env.ambient_light_energy = 1.4
+	env.ambient_light_energy = 1.9
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.05
@@ -52,6 +54,11 @@ func _build_environment() -> void:
 	env.fog_light_color = Color(0.12, 0.04, 0.2)
 	env.fog_density = 0.0007
 	env.fog_sky_affect = 0.15
+	# Height fog: the low city fades into mist, giving layered depth.
+	env.fog_height = -5.0
+	env.fog_height_density = 0.012
+	env.ssil_radius = 6.0
+	env.ssil_intensity = 0.8
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
 	env.adjustment_saturation = 1.15
@@ -70,6 +77,12 @@ func _build_environment() -> void:
 	env.volumetric_fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
+	# Gentle blur on the far distance (High only) for depth.
+	cam_attr = CameraAttributesPractical.new()
+	cam_attr.dof_blur_far_distance = 420.0
+	cam_attr.dof_blur_far_transition = 400.0
+	cam_attr.dof_blur_amount = 0.06
+	we.camera_attributes = cam_attr
 	add_child(we)
 
 	moon = DirectionalLight3D.new()
@@ -85,6 +98,8 @@ func _build_environment() -> void:
 
 func apply_quality() -> void:
 	var hi := Graphics.high_quality
+	env.ssil_enabled = hi
+	cam_attr.dof_blur_far_enabled = hi
 	env.ssr_enabled = hi
 	env.ssao_enabled = hi
 	env.volumetric_fog_enabled = hi
@@ -220,3 +235,60 @@ func _build_billboards() -> void:
 		mast.mesh = cm
 		mast.position = Vector3(0, -8.0 - mh * 0.5, 0)
 		root.add_child(mast)
+
+
+## Far layer for depth: colossal megastructure spires well beyond the
+## skyline, dark with a few glowing bands, hazed by the fog.
+func _build_megastructures() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 404
+	var body := StandardMaterial3D.new()
+	body.albedo_color = Color(0.035, 0.03, 0.06)
+	body.metallic = 0.7
+	body.roughness = 0.35
+	for i in 11:
+		var ang := TAU * i / 11.0 + rng.randf_range(-0.15, 0.15)
+		var r := rng.randf_range(1600.0, 2400.0)
+		var h := rng.randf_range(420.0, 950.0)
+		var base := Vector3(CENTER.x + cos(ang) * r, FLOOR_Y, CENTER.z + sin(ang) * r)
+		var spire := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = rng.randf_range(6.0, 25.0)
+		cm.bottom_radius = rng.randf_range(70.0, 140.0)
+		cm.height = h
+		cm.radial_segments = [4, 6, 8][rng.randi() % 3]
+		cm.material = body
+		spire.mesh = cm
+		spire.position = base + Vector3.UP * h * 0.5
+		spire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(spire)
+		var accent: Color = ACCENTS[i % ACCENTS.size()]
+		for k in rng.randi_range(2, 4):
+			var t := rng.randf_range(0.25, 0.9)
+			var band := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			var rad := lerpf(cm.bottom_radius, cm.top_radius, t) + 2.0
+			tm.inner_radius = rad
+			tm.outer_radius = rad + 3.0
+			tm.rings = cm.radial_segments * 4
+			tm.ring_segments = 4
+			var em := StandardMaterial3D.new()
+			em.albedo_color = accent
+			em.emission_enabled = true
+			em.emission = accent
+			em.emission_energy_multiplier = 1.8
+			tm.material = em
+			band.mesh = tm
+			band.position = base + Vector3.UP * h * t
+			band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(band)
+		var tip := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 8.0
+		sm.height = 16.0
+		var bm := ShaderMaterial.new()
+		bm.shader = load("res://shaders/beacon.gdshader")
+		sm.material = bm
+		tip.mesh = sm
+		tip.position = base + Vector3.UP * (h + 6.0)
+		add_child(tip)

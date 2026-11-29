@@ -31,6 +31,7 @@ var _again_btn: Button
 var _resume_btn: Button
 var _flash_time := 0.0
 var _speed_block: Control
+var _speedo: Speedometer
 
 
 func _ready() -> void:
@@ -117,6 +118,11 @@ func _build_race() -> void:
 	var br := VBoxContainer.new()
 	_place(br, Control.PRESET_BOTTOM_RIGHT, -372, -190, -32, -24)
 	_speed_block = br
+	# The old text block is replaced by the digital speedometer (bottom centre).
+	br.visible = false
+	_speedo = Speedometer.new()
+	_place(_speedo, Control.PRESET_CENTER_BOTTOM, -330, -146, 330, -18)
+	_race.add_child(_speedo)
 	_speed_label = _label("0 km/h", 48)
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_boost_label = _label("BOOST 33", 22, AMBER)
@@ -159,6 +165,8 @@ func update_race(player: Car, cars_by_place: Array, total: int, lap: int, max_la
 	_pos_label.text = "%s / %d" % [ordinal(player.place), total]
 	_lap_label.text = "LAP %d / %d" % [clampi(lap, 1, max_laps), max_laps]
 	_time_label.text = format_time(player.finish_time if player.finished else race_time)
+	var jump_status := "JUMP READY" if player.grounded else ("AIR JUMP READY" if player.air_jump_available else "AIR JUMP USED")
+	_speedo.set_values(player.speed_kmh(), player.boost, player.boosting, jump_status)
 	_speed_label.text = "%d km/h" % int(player.speed_kmh())
 	_boost_bar.value = player.boost
 	_boost_label.text = "BOOST %d" % int(player.boost)
@@ -320,10 +328,8 @@ static func format_time(t: float) -> String:
 	return "%d:%05.2f" % [m, s]
 
 
-## With touch controls the bottom corners hold the stick and buttons, so the
-## speed / boost block moves to the bottom centre.
-func set_touch_layout(on: bool) -> void:
-	if on:
-		_place(_speed_block, Control.PRESET_CENTER_BOTTOM, -170, -170, 170, -12)
-	else:
-		_place(_speed_block, Control.PRESET_BOTTOM_RIGHT, -372, -190, -32, -24)
+## Kept for callers; the layout already suits touch controls.
+func set_touch_layout(_on: bool) -> void:
+	# The speedometer sits bottom-centre, between the touch joystick and the
+	# button diamond, so nothing needs to move for touch controls.
+	pass
