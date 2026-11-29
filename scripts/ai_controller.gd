@@ -1,0 +1,90 @@
+class_name AIController
+extends RefCounted
+## Track-following AI driver. Steers toward a look-ahead point on its lane,
+## slows for bends, boosts on straights and into the ramp, levels itself in
+## the air with pitch/roll and uses a double jump if it comes up short.
+
+var track: Track
+var lane := 0.0          ## preferred lateral offset (m)
+var skill := 1.0         ## 0.9 .. 1.0, scales top speed and boost use
+var pace_mult := 1.0     ## set by the race manager (light catch-up)
+var stuck_timer := 0.0
+var needs_respawn := false
+var _wander := 0.0
+
+
+func _init(t: Track, lane_offset: float, skill_level: float) -> void:
+	track = t
+	lane = lane_offset
+	skill = skill_level
+	_wander = randf() * TAU
+
+
+func update(car: Car, dt: float) -> void:
+	var idx := car.track_index
+	var pos := car.global_position
+	var v := car.linear_velocity
+	var speed := v.length()
+	var b := car.global_transform.basis.orthonormalized()
+	var fwd_speed := v.dot(-b.z)
+	var gap_dist := track.distance_to_gap(idx)
+	var near_ramp := gap_dist < 140.0 or track.is_gap(idx)
+
+	_wander += dt * 0.35
+	var my_lane := 0.0 if near_ramp else lane + sin(_wander) * 1.5
+	var look := 9.0 + speed * 0.5
+	var ti := track.index_ahead(idx, look)
+	var target := track.point(ti) + track.right(ti) * my_lane
+	var local := b.transposed() * (target - pos)
+	var ang := atan2(local.x, -local.z)
+	car.in_steer = clampf(ang * 2.4, -1.0, 1.0)
+
+	# How sharp is the road ahead? Compare headings over the braking zone.
+	var f1 := track.fwd(track.index_ahead(idx, 6.0))
+	var f2 := track.fwd(track.index_ahead(idx, 20.0 + speed * 0.9))
+	var bend := Vector2(f1.x, f1.z).angle_to(Vector2(f2.x, f2.z))
+	bend = absf(bend)
+	var top := car.max_speed * skill * pace_mult
+	var corner_speed := lerpf(top, 17.0, clampf(bend / 1.4, 0.0, 1.0))
+
+	if near_ramp:
+		car.in_throttle = 1.0
+	elif fwd_speed > corner_speed + 4.0:
+		car.in_throttle = -0.6
+	elif fwd_speed > corner_speed:
+		car.in_throttle = 0.0
+	else:
+		car.in_throttle = 1.0
+	car.in_drift = bend > 1.0 and speed > 28.0
+
+	var aligned := absf(ang) < 0.2
+	var want_boost := false
+	if near_ramp and gap_dist < 110.0 and fwd_speed < car.boost_max_speed - 4.0:
+		want_boost = car.boost > 0.0
+	elif bend < 0.12 and aligned and car.boost > 20.0 * skill and fwd_speed > 18.0 and fwd_speed < top + 10.0:
+		want_boost = true
+	car.in_boost = want_boost
+
+	# Air: level the car to world up; double jump if sinking short of the landing.
+	car.in_pitch = 0.0
+	car.in_roll = 0.0
+	if car.wheels_on == 0 and car.air_time > 0.05:
+		var u := b.transposed() * Vector3.UP
+		car.in_pitch = clampf(u.z * 3.0, -1.0, 1.0)
+		car.in_roll = clampf(u.x * 3.0, -1.0, 1.0)
+		car.in_steer = 0.0
+		if track.is_gap(idx) and car.air_jump_available and v.y < -2.0:
+			var land := track.point(track.gap_end)
+			if pos.y < land.y + 1.5:
+				car.jump_queued = true
+
+	# Stuck detection (wall-pinned, flipped, etc.).
+	if car.locked:
+		stuck_timer = 0.0
+	elif speed < 3.0:
+		stuck_timer += dt
+		if stuck_timer > 2.5:
+			stuck_timer = 0.0
+			needs_respawn = true
+	else:
+		stuck_timer = 0.0

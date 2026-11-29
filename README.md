@@ -1,0 +1,64 @@
+# Race Air
+
+An original arcade air-racing game built in **Godot 4.5**. You race rocket cars around a floating neon circuit against AI rivals. Each match has **3 or 4 racers**: you plus 2 or 3 AI drivers.
+
+**Car moves:** drive, boost, jump, double jump and air roll. There is also a drift.
+
+## Run it
+1. Install [Godot 4.5](https://godotengine.org/download) (the standard build; you don't need .NET).
+2. Open Godot, click **Import**, and select `project.godot` in this folder.
+3. Press **F5** (Run Project).
+
+The first time you open the project, Godot imports it. That creates the `.godot/` folder, which git ignores.
+
+## How a match works
+- In the main menu, pick **3 racers** (you + 2 AI) or **4 racers** (you + 3 AI), and 1–9 laps (default 3).
+- After a 3‑2‑1 countdown, race around the circuit. Your place, lap, time, speed and boost show on the HUD.
+- The circuit has a **ramp with a gap**. Hit it fast and boost into it. If you come up short, use your double jump.
+- **Boost pads** (orange chevrons) refill 40 boost. Boost also recharges slowly while your wheels are on the ground.
+- If you fall off the track or get stuck, press **R** to respawn. A fall respawns you automatically. You respawn rolling, and before the ramp you get a run-up.
+- When you finish, the autopilot drives your car while the AI finish. Then the results appear: **Race Again** or **Main Menu**.
+
+## Controls
+| Action | Keyboard | Gamepad (Xbox layout) |
+|---|---|---|
+| Accelerate / brake-reverse | W / S (or ↑ / ↓) | RT / LT |
+| Steer | A / D (or ← / →) | Left stick |
+| Jump | Space | A |
+| **Double jump** | Space again while airborne | A again while airborne |
+| Boost | Shift | B |
+| **Air roll** left / right | Q / E | LB / RB |
+| Pitch in the air | W (nose down) / S (nose up) | Left stick up/down |
+| Yaw in the air | A / D | Left stick left/right |
+| Drift | Ctrl | X |
+| Reset to track | R | Y |
+| Pause | Esc | Start |
+
+You get one air jump per airtime. It works after a ground jump, and also after driving off the ramp.
+
+## Project layout
+```
+project.godot          Godot project (120 Hz physics, physics interpolation on)
+scenes/main.tscn       Entry scene (everything else is built in code)
+scripts/main.gd        Race manager: menu → countdown → race → results, progress, places, respawn
+scripts/car.gd         Arcade car physics: raycast suspension, drive, grip, boost, jump/double jump, air control
+scripts/track.gd       Circuit generated from a spline: road, walls, ramp gap, boost pads, start arch
+scripts/ai_controller.gd       AI driver (racing line, braking for bends, boost, air levelling)
+scripts/player_controller.gd   Reads player input into the car
+scripts/input_setup.gd         Keyboard + gamepad bindings
+scripts/chase_camera.gd        Chase camera
+scripts/hud.gd                 Menu, HUD, pause and results UI
+scripts/boost_pad.gd           Boost refill pads
+shaders/                       Road, walls, boost pads, start line, floor grid
+```
+
+## Tuning
+All handling values are `@export` vars at the top of `scripts/car.gd` (speed, grip, turn rate, boost, jump/double-jump strength, air pitch/yaw/roll rates). The track layout is the `CONTROL_POINTS` list in `scripts/track.gd`. Add, move or raise points to reshape the circuit. `GAP_START_XZ` / `GAP_END_XZ` control where the jump gap sits.
+
+## Automated checks
+These run headless (no window):
+```bash
+godot --headless --path . -- --mechtest   # verifies jump, double jump, air roll and boost; exit code 0 = pass
+godot --headless --path . -- --autotest   # full 4-AI, 3-lap race; prints standings and exits 0 if everyone finishes
+```
+Screenshot helper (needs a display): `godot --path . -- --shot=out.png --shot-time=10`
