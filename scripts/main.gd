@@ -552,7 +552,7 @@ func _triggered_shot(dt: float) -> void:
 				_capture(_shot_path, true)
 		"tunnel":
 			var r: Vector2i = track.tunnel_ranges[0]
-			if idx >= r.x + Track.TUNNEL_BLEND + 6:
+			if idx >= r.x + Track.TUNNEL_BLEND + 6 and idx <= r.y - Track.TUNNEL_BLEND and human.progress > 0.0:
 				_capture(_shot_path, true)
 		"air":
 			# Off the jump ramp: double jump and hold air roll right, capturing
@@ -635,6 +635,8 @@ func _tunnel_test_setup() -> void:
 	human.controller = null
 	human.transform = track.spawn_transform(i, 0.0, 1.0)
 	human.linear_velocity = track.fwd(i) * 30.0
+	camera.process_mode = Node.PROCESS_MODE_ALWAYS
+	camera.snap()
 	_tunnel_test = {"range": r, "around": 0.0, "last": 0.0, "t": 0.0, "min_dot": 1.0, "off": 0, "frames": 0, "init": false}
 
 
@@ -666,6 +668,18 @@ func _tunnel_test_step(dt: float) -> void:
 	c.in_steer = clampf((1.2 - heading) * 2.5, -1.0, 1.0)
 	c.in_throttle = 1.0
 	T["t"] += dt
+	# Screenshot mode: capture the moment the car is upside down on the ceiling.
+	if _shot_path != "" and T["min_dot"] < -0.95 and not _capturing:
+		if "--tunnelcam" in OS.get_cmdline_user_args():
+			camera.fixed = true
+			var side := track.right(i) * -38.0 + road_up * 12.0 - f * 6.0
+			camera.global_position = centre + side
+			camera.look_at(centre, Vector3.UP)
+			camera.fov = 55.0
+		_capture(_shot_path, true)
+		return
+	if _shot_path != "":
+		return
 	var done: bool = absf(T["around"]) >= TAU or T["t"] > 6.0 or not track.in_tunnel(i)
 	if done:
 		var ok: bool = absf(T["around"]) >= TAU and T["min_dot"] < -0.9 and T["off"] < T["frames"] * 0.05
