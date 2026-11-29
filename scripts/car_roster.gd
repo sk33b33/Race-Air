@@ -5,7 +5,9 @@ extends RefCounted
 ##
 ## Each entry:
 ##   id, name       identifiers / display name
-##   path           glTF model ("" = Race Air's own procedural car)
+##   path           glTF model
+##   split          (optional) material names of meshes that merge all four
+##                  wheels into one; they are split into per-corner meshes
 ##   wheel_regex    matched against each mesh's name and its ancestors' names;
 ##                  matching meshes are rigged as wheels (spin + steer)
 ##   paint          material names recoloured to the racer's colour
@@ -42,13 +44,16 @@ const ENTRIES := [
 		"credit": "\"2008 Tesla Roadster\" by the 86 guy (skfb.ly/oP8Mt), CC BY 4.0",
 	},
 	{
-		# Placeholder for the Porsche 911 (930) Turbo until its model file is
-		# added: Race Air's own original procedural car, so no model repeats.
-		"id": "original", "name": "Air Racer",
-		"path": "",
-		"wheel_regex": "",
-		"paint": [], "trim": [], "rims": [],
-		"credit": "",
+		"id": "bmw", "name": "M3 E30",
+		"path": "res://assets/models/bmw_m3_e30.glb",
+		# Tyres and brake discs are merged into one mesh each in this model;
+		# "split" breaks them into four per-corner meshes (named *_SPLIT_n).
+		"split": ["rubber.001", "brake_disc", "brake_disc1"],
+		"wheel_regex": "^(Object_(28|29|30|31)$|.*_SPLIT_)",
+		"paint": ["Material.001"],
+		"trim": [],
+		"rims": [],
+		"credit": "\"BMW M3 Coupe (E30) 1986\" by Lexyc16 (skfb.ly/o6OOR), CC BY-NC 4.0",
 	},
 ]
 

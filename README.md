@@ -9,7 +9,7 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
 
 ## Graphics
 - **Renderer:** Forward+ with ACES tonemapping, bloom, screen-space reflections on the glossy road, SSAO, volumetric fog and soft moonlight shadows.
-- **Cars:** each grid slot gets a different car, so no model appears twice in a race. You drive the Golf GTI. The AIs drive the Focus RS, the Roadster and (in 4-car races) a 4th car: Race Air's own original car, until the Porsche 911 Turbo model is added. Each car is recoloured per racer, and its own wheels spin, steer and move with the suspension. The roster is in `scripts/car_roster.gd`.
+- **Cars:** each grid slot gets a different car, so no model appears twice in a race. You drive the Golf GTI. The AIs drive the Focus RS, the Roadster and (in 4-car races) the BMW M3 E30. Each car is recoloured per racer, and its own wheels spin, steer and move with the suspension. The roster is in `scripts/car_roster.gd`.
 - **Car effects:** boost exhaust particles and light, light trails at speed, shock rings on jump and double jump, and sparks on hard landings.
 - **Track:** a road deck with panel detail, lane dashes and edge lights that pulse forward. Hex-pattern energy-glass barriers with neon tube rails, support pylons, holographic rings, and a lit underside you see when jumping the gap.
 - **World:** a procedural night sky with stars, nebula and a ringed planet. Below the track is a city skyline with randomly lit windows, blinking roof beacons and holo billboards, over a pulsing grid floor.
@@ -22,6 +22,7 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
 The car models are third-party assets:
 - *2013 Volkswagen Golf Design Vision GTI* and *2009 Ford Focus RS* by Ddiaz Design, both CC BY-NC-SA 4.0.
 - *2008 Tesla Roadster* by the 86 guy, CC BY 4.0.
+- *BMW M3 Coupe (E30) 1986* by Lexyc16, CC BY-NC 4.0.
 
 Because of the NonCommercial licences, builds that include them are **non-commercial only**. See [CREDITS.md](CREDITS.md).
 

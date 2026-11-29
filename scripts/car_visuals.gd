@@ -10,7 +10,6 @@ var car: Car
 var _wheel_steer: Array[Node3D] = []
 var _wheel_spin: Array[Node3D] = []
 var _wheel_rest_y: Array[float] = []
-var _nozzle_mat: StandardMaterial3D  ## exhaust glow on the procedural car
 var _flame: MeshInstance3D
 var _boost_particles: Array[GPUParticles3D] = []
 var _exhaust_light: OmniLight3D
@@ -92,11 +91,6 @@ func _build_body() -> void:
 	var g: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 	var rest_dist := ray_len - (car.mass * g / 4.0) / car.spring_strength
 	_ground_y = Car.WHEEL_MOUNTS[0].y - rest_dist
-	if entry["path"] == "":
-		_wheel_radius_vis = car.wheel_radius
-		_build_original_body()
-		_build_original_wheels()
-		return
 	if not _scene_cache.has(entry["path"]):
 		_scene_cache[entry["path"]] = load(entry["path"])
 	var model: Node = (_scene_cache[entry["path"]] as PackedScene).instantiate()
@@ -107,6 +101,8 @@ func _build_body() -> void:
 	add_child(model_root)
 	model_root.add_child(model)
 
+	if entry.has("split"):
+		_split_merged_wheels(model, entry["split"])
 	# Pass 1: find the wheel meshes and measure wheelbase / radius / centre.
 	var wheel_meshes := _find_wheel_meshes(model, entry["wheel_regex"])
 	var fit := _measure_wheels(wheel_meshes)
@@ -161,7 +157,7 @@ func _measure_wheels(meshes: Array[MeshInstance3D]) -> Dictionary:
 	var radius := 0.0
 	var mid := Vector3.ZERO
 	for b in corner_box:
-		radius += b.size.y * 0.25          # average of the four tyre radii
+		radius += b.size.y * 0.5 * 0.25    # average of the four tyre radii (half the height)
 		mid += b.get_center() * 0.25
 	return {"wheelbase": absf(rear_z - front_z), "radius": radius, "mid": mid}
 
@@ -237,6 +233,9 @@ func _rig_wheels(meshes: Array[MeshInstance3D]) -> void:
 		if groups[idx].is_empty():
 			continue
 		var center: Vector3 = biggest[idx].get_center()  # the tyre's centre is the axle
+		# Some models are posed with the front wheels steered; undo that so
+		# the wheel spins true and our steering starts from straight ahead.
+		var unsteer := Basis(Vector3.UP, _modelled_steer_correction(groups[idx], center))
 		var steer := Node3D.new()
 		steer.position = center
 		add_child(steer)
@@ -246,7 +245,7 @@ func _rig_wheels(meshes: Array[MeshInstance3D]) -> void:
 			var rel := _rel_xform(mi)
 			mi.get_parent().remove_child(mi)
 			spin.add_child(mi)
-			mi.transform = Transform3D(Basis(), -center) * rel
+			mi.transform = Transform3D(unsteer, Vector3.ZERO) * Transform3D(Basis(), -center) * rel
 		_wheel_steer[idx] = steer
 		_wheel_spin[idx] = spin
 		_wheel_rest_y[idx] = center.y
@@ -274,170 +273,6 @@ func _local_aabb(n: Node) -> AABB:
 		result = a if first else result.merge(a)
 		first = false
 	return result
-
-
-# ------------------------------------------------- original procedural car --
-
-## Smooth wedge-shaped hull built by lofting rounded cross-sections along Z.
-static func build_hull_mesh() -> ArrayMesh:
-	# z, half width, top y, bottom y  (front of the car is -Z)
-	var sections := [
-		[-2.08, 0.50, 0.02, -0.10], [-1.85, 0.80, 0.10, -0.16], [-1.35, 0.93, 0.22, -0.19],
-		[-0.6, 0.97, 0.32, -0.20], [0.4, 0.99, 0.38, -0.20], [1.3, 0.99, 0.40, -0.20],
-		[1.8, 0.95, 0.38, -0.19], [2.0, 0.86, 0.30, -0.14]]
-	var ring := 24
-	var exponent := 2.0 / 4.0  # superellipse: rounded box
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var verts := []
-	for s in sections:
-		var cy: float = (s[2] + s[3]) * 0.5
-		var hh: float = (s[2] - s[3]) * 0.5
-		var row := []
-		for k in ring:
-			var a := TAU * k / ring
-			var c := cos(a)
-			var sn := sin(a)
-			var x: float = s[1] * signf(c) * pow(absf(c), exponent)
-			var y: float = cy + hh * signf(sn) * pow(absf(sn), exponent)
-			row.append(Vector3(x, y, s[0]))
-		verts.append(row)
-	for i in sections.size() - 1:
-		for k in ring:
-			var k2 := (k + 1) % ring
-			var a: Vector3 = verts[i][k]
-			var b: Vector3 = verts[i][k2]
-			var c2: Vector3 = verts[i + 1][k2]
-			var d: Vector3 = verts[i + 1][k]
-			for v in [a, c2, b, a, d, c2]:
-				st.add_vertex(v)
-	# End caps.
-	for cap in [0, sections.size() - 1]:
-		var center := Vector3(0, (sections[cap][2] + sections[cap][3]) * 0.5, sections[cap][0])
-		for k in ring:
-			var p1: Vector3 = verts[cap][k]
-			var p2: Vector3 = verts[cap][(k + 1) % ring]
-			if cap == 0:
-				for v in [center, p1, p2]:
-					st.add_vertex(v)
-			else:
-				for v in [center, p2, p1]:
-					st.add_vertex(v)
-	st.index()
-	st.generate_normals()
-	return st.commit()
-
-
-func _build_original_body() -> void:
-	var col := car.body_color
-	var paint := ShaderMaterial.new()
-	paint.shader = load("res://shaders/car_paint.gdshader")
-	paint.set_shader_parameter("paint_color", col)
-	paint.set_shader_parameter("shift_color", Color(col.b, col.r * 0.6, col.g).lerp(Color(0.4, 0.1, 0.9), 0.5))
-	paint.set_shader_parameter("accent_color", Color(1, 1, 1).lerp(col, 0.25))
-	var hull := _mesh(build_hull_mesh(), Vector3(0, 0.08, 0))
-	hull.material_override = paint
-
-	var dark := _metal(Color(0.03, 0.035, 0.05), 0.35)
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.02, 0.03, 0.06)
-	glass.metallic = 1.0
-	glass.roughness = 0.04
-	glass.rim_enabled = true
-	glass.rim = 0.6
-	glass.emission_enabled = true
-	glass.emission = col * 0.25
-	var canopy_mesh := SphereMesh.new()
-	canopy_mesh.radius = 0.5
-	canopy_mesh.height = 1.0
-	canopy_mesh.radial_segments = 24
-	canopy_mesh.rings = 12
-	canopy_mesh.material = glass
-	_mesh(canopy_mesh, Vector3(0, 0.46, 0.15), Vector3(-4, 0, 0), Vector3(1.25, 0.62, 2.0))
-
-	# Side pods with glowing intakes.
-	var intake := _emissive(col, 4.0)
-	for side in [-1.0, 1.0]:
-		_box(Vector3(0.32, 0.3, 1.5), Vector3(0.98 * side, 0.12, 0.85), dark)
-		_box(Vector3(0.05, 0.16, 0.9), Vector3(1.15 * side, 0.14, 0.85), intake)
-		# Front splitter fins.
-		_box(Vector3(0.5, 0.04, 0.45), Vector3(0.62 * side, -0.1, -1.92), dark, Vector3(0, 12 * side, 0))
-
-	# Rear wing on two struts, with an accent edge.
-	_box(Vector3(2.15, 0.07, 0.55), Vector3(0, 0.86, 1.78), dark, Vector3(-6, 0, 0))
-	_box(Vector3(2.15, 0.03, 0.06), Vector3(0, 0.9, 1.5), _emissive(col, 2.5))
-	for side in [-1.0, 1.0]:
-		_box(Vector3(0.06, 0.45, 0.32), Vector3(0.62 * side, 0.6, 1.75), dark)
-		_box(Vector3(0.05, 0.35, 0.6), Vector3(1.08 * side, 0.82, 1.78), dark)  # end plates
-
-	# Headlights and tail light bar.
-	var head := _emissive(Color(0.85, 0.95, 1.0), 4.0)
-	for side in [-1.0, 1.0]:
-		_box(Vector3(0.42, 0.07, 0.06), Vector3(0.52 * side, 0.1, -2.0), head, Vector3(0, -14 * side, 0))
-	_box(Vector3(1.6, 0.07, 0.05), Vector3(0, 0.22, 2.03), _emissive(Color(1.0, 0.12, 0.2), 3.0))
-
-	# Twin exhaust nozzles; their inner glow brightens with boost.
-	_nozzle_mat = _emissive(Color(1.0, 0.5, 0.15), 1.0)
-	for side in [-0.38, 0.38]:
-		var outer := CylinderMesh.new()
-		outer.top_radius = 0.17
-		outer.bottom_radius = 0.2
-		outer.height = 0.3
-		outer.material = dark
-		_mesh(outer, Vector3(side, 0.02, 2.02), Vector3(90, 0, 0))
-		var inner := CylinderMesh.new()
-		inner.top_radius = 0.12
-		inner.bottom_radius = 0.12
-		inner.height = 0.02
-		inner.material = _nozzle_mat
-		_mesh(inner, Vector3(side, 0.02, 2.17), Vector3(90, 0, 0))
-
-
-func _build_original_wheels() -> void:
-	var tire := StandardMaterial3D.new()
-	tire.albedo_color = Color(0.02, 0.02, 0.025)
-	tire.roughness = 0.85
-	var hub := _metal(Color(0.5, 0.55, 0.6), 0.2)
-	var rim_glow := _emissive(car.body_color, 4.0)
-	for i in 4:
-		var steer := Node3D.new()
-		steer.position = Car.WHEEL_MOUNTS[i] + Vector3(0, -car.suspension_rest, 0)
-		add_child(steer)
-		var spin := Node3D.new()
-		steer.add_child(spin)
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = car.wheel_radius
-		cyl.bottom_radius = car.wheel_radius
-		cyl.height = 0.34
-		cyl.radial_segments = 20
-		cyl.material = tire
-		var hub_mesh := CylinderMesh.new()
-		hub_mesh.top_radius = 0.24
-		hub_mesh.bottom_radius = 0.24
-		hub_mesh.height = 0.36
-		hub_mesh.radial_segments = 6  # hexagonal hub reads as spinning
-		hub_mesh.material = hub
-		var ring := TorusMesh.new()
-		ring.inner_radius = 0.27
-		ring.outer_radius = 0.31
-		ring.rings = 24
-		ring.ring_segments = 6
-		ring.material = rim_glow
-		for m in [cyl, hub_mesh]:
-			var mi := MeshInstance3D.new()
-			mi.mesh = m
-			mi.rotation_degrees = Vector3(0, 0, 90)
-			spin.add_child(mi)
-		var side := signf(Car.WHEEL_MOUNTS[i].x)
-		var rmi := MeshInstance3D.new()
-		rmi.mesh = ring
-		rmi.rotation_degrees = Vector3(0, 0, 90)
-		rmi.position = Vector3(0.17 * side, 0, 0)
-		spin.add_child(rmi)
-		_wheel_steer[i] = steer
-		_wheel_spin[i] = spin
-		_wheel_rest_y[i] = _ground_y + car.wheel_radius
-		steer.position.y = _wheel_rest_y[i]
 
 
 func _build_lights() -> void:
@@ -669,3 +504,119 @@ func _process(delta: float) -> void:
 	var trail_on := speed > 32.0 or boosting or car.wheels_on == 0
 	for t in _trails:
 		t.active = trail_on
+
+
+## Splits meshes whose material is in `mats` (one mesh covering all four
+## wheels) into four meshes, one per corner, each keeping only its own
+## triangles and vertices. Corners are decided in car space.
+func _split_merged_wheels(model: Node, mats: Array) -> void:
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh.get_surface_count() != 1:
+			continue
+		var mat := m.mesh.surface_get_material(0)
+		if mat == null or not (String(mat.resource_name) in mats):
+			continue
+		var arrays := m.mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(verts.size()))
+		var to_car := _rel_xform(m)
+		var center := to_car * m.mesh.get_aabb().get_center()
+		var buckets := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+		for t in range(0, index.size(), 3):
+			var cen := to_car * ((verts[index[t]] + verts[index[t + 1]] + verts[index[t + 2]]) / 3.0)
+			var q := _corner_index(cen, center)
+			buckets[q].append(index[t])
+			buckets[q].append(index[t + 1])
+			buckets[q].append(index[t + 2])
+		for q in 4:
+			if buckets[q].is_empty():
+				continue
+			var part := MeshInstance3D.new()
+			part.mesh = _sub_mesh(arrays, buckets[q], mat)
+			part.transform = m.transform
+			part.name = String(m.name) + "_SPLIT_%d" % q
+			m.get_parent().add_child(part)
+		m.get_parent().remove_child(m)
+		m.queue_free()
+
+
+## New single-surface mesh holding only the vertices `tri_index` uses.
+static func _sub_mesh(arrays: Array, tri_index: PackedInt32Array, mat: Material) -> ArrayMesh:
+	var remap := {}
+	var order := PackedInt32Array()
+	var new_index := PackedInt32Array()
+	for vi in tri_index:
+		if not remap.has(vi):
+			remap[vi] = order.size()
+			order.append(vi)
+		new_index.append(remap[vi])
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	var src_v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var v := PackedVector3Array()
+	for vi in order:
+		v.append(src_v[vi])
+	out[Mesh.ARRAY_VERTEX] = v
+	if arrays[Mesh.ARRAY_NORMAL] != null:
+		var src_n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var n := PackedVector3Array()
+		for vi in order:
+			n.append(src_n[vi])
+		out[Mesh.ARRAY_NORMAL] = n
+	if arrays[Mesh.ARRAY_TANGENT] != null:
+		var src_t: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+		var tg := PackedFloat32Array()
+		for vi in order:
+			for c in 4:
+				tg.append(src_t[vi * 4 + c])
+		out[Mesh.ARRAY_TANGENT] = tg
+	for ch in [Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+		if arrays[ch] != null:
+			var src_uv: PackedVector2Array = arrays[ch]
+			var uv := PackedVector2Array()
+			for vi in order:
+				uv.append(src_uv[vi])
+			out[ch] = uv
+	if arrays[Mesh.ARRAY_COLOR] != null:
+		var src_c: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var col := PackedColorArray()
+		for vi in order:
+			col.append(src_c[vi])
+		out[Mesh.ARRAY_COLOR] = col
+	out[Mesh.ARRAY_INDEX] = new_index
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	am.surface_set_material(0, mat)
+	return am
+
+
+## Yaw (radians) that turns a modelled-steered wheel back to straight ahead.
+## Uses the densest mesh of the corner (normally the rim): in the ground
+## plane its vertices spread most along the rolling direction, so a 2D
+## principal-axis fit gives the wheel's heading.
+func _modelled_steer_correction(group: Array, center: Vector3) -> float:
+	var best: MeshInstance3D = null
+	var best_n := 0
+	for mi in group:
+		var n: int = (mi as MeshInstance3D).mesh.surface_get_array_len(0)
+		if n > best_n:
+			best_n = n
+			best = mi
+	if best == null or best_n < 50:
+		return 0.0
+	var xf := _rel_xform(best)
+	var verts: PackedVector3Array = best.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var sxx := 0.0
+	var szz := 0.0
+	var sxz := 0.0
+	var step := maxi(1, verts.size() / 4000)  # a subsample is plenty
+	for i in range(0, verts.size(), step):
+		var p := xf * verts[i] - center
+		sxx += p.x * p.x
+		szz += p.z * p.z
+		sxz += p.x * p.z
+	var phi := 0.5 * atan2(2.0 * sxz, sxx - szz)       # major-axis angle from +X
+	var a := atan2(-cos(phi), sin(phi))                 # yaw that maps it onto Z
+	a = wrapf(a, -PI * 0.5, PI * 0.5)
+	return a if absf(a) > deg_to_rad(2.0) else 0.0
