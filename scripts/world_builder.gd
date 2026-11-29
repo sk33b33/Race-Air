@@ -10,6 +10,7 @@ const FLOOR_Y := -40.0
 const ACCENTS := [Color(0.1, 0.85, 1.0), Color(1.0, 0.3, 0.75), Color(1.0, 0.65, 0.15), Color(0.5, 0.35, 1.0)]
 
 var env: Environment
+var towers := []   ## [position, size] of every skyline block (scenery adds screens/antennas)
 var moon: DirectionalLight3D
 
 
@@ -110,7 +111,7 @@ func _build_floor() -> void:
 func _build_city() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var towers := []
+	towers.clear()
 	for i in 220:
 		var ang := rng.randf() * TAU
 		var r := rng.randf_range(280.0, 1300.0)

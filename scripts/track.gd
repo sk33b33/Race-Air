@@ -425,6 +425,7 @@ func _build_road_and_walls() -> void:
 	var wall_mat := ShaderMaterial.new()
 	wall_mat.shader = load("res://shaders/wall.gdshader")
 	var road_mesh := MeshInstance3D.new()
+	road.generate_tangents()  # needed for the road shader's procedural normal map
 	road_mesh.mesh = road.commit()
 	road_mesh.material_override = road_mat
 	add_child(road_mesh)

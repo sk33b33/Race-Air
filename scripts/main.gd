@@ -16,6 +16,7 @@ const FINISH_GRACE := 25.0  ## seconds the race keeps going for AIs after you fi
 
 var track: Track
 var world: WorldBuilder
+var scenery: Scenery
 var screen_fx: ScreenFx
 var showroom: Showroom
 var garage: GarageUI
@@ -57,6 +58,9 @@ func _ready() -> void:
 	track = Track.new()
 	add_child(track)
 	track.build()
+	scenery = Scenery.new()
+	add_child(scenery)
+	scenery.build(track, world)
 	camera = ChaseCamera.new()
 	add_child(camera)
 	camera.make_current()
@@ -213,6 +217,7 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	_human_lap = 0
 	_last_count_shown = -1
 	_recorded = false
+	scenery.set_start_lights(0, false)
 	if showroom != null:
 		showroom.deactivate()
 		showroom.visible = false
@@ -282,6 +287,8 @@ func _physics_process(dt: float) -> void:
 	match state:
 		State.COUNTDOWN:
 			countdown -= dt
+			# Start lamps: five reds fill up over the countdown, then all green.
+			scenery.set_start_lights(clampi(int((3.6 - countdown) / 3.0 * 5.0) + 1, 0, 5), false)
 			var n := int(ceil(countdown - 0.6))
 			if n != _last_count_shown and n >= 1 and n <= 3:
 				_last_count_shown = n
@@ -291,6 +298,7 @@ func _physics_process(dt: float) -> void:
 				for c in cars:
 					c.locked = false
 				hud.set_center("GO!", Hud.CYAN)
+				scenery.set_start_lights(0, true)
 		State.RACING, State.DONE:
 			race_time += dt
 			if race_time > 1.0 and state == State.RACING:

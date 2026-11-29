@@ -8,7 +8,26 @@ uniform vec3 line_color : source_color = vec3(0.35, 0.1, 0.7);
 uniform vec3 pulse_color : source_color = vec3(0.1, 0.8, 1.0);
 uniform float cell = 40.0;
 uniform vec2 center = vec2(85.0, -50.0);
+group_uniforms traffic;
+uniform vec3 head_color : source_color = vec3(1.0, 0.92, 0.75);
+uniform vec3 tail_color : source_color = vec3(1.0, 0.12, 0.15);
+uniform float traffic_speed = 0.05;   // street lengths per second
 group_uniforms;
+
+float hash11(float p) {
+	p = fract(p * 0.1031);
+	p *= p + 33.33;
+	p *= p + p;
+	return fract(p);
+}
+
+// Moving light streaks along the coarse grid lines (street traffic seen from
+// above). `along` is the coordinate along the street, `street` its index.
+float traffic(float along, float street, float dir) {
+	float r = hash11(street * 7.13 + dir * 3.1);
+	float s = fract(along / (cell * 6.0) - TIME * traffic_speed * dir * (0.6 + r) + r * 9.0);
+	return smoothstep(0.0, 0.02, s) * (1.0 - smoothstep(0.02, 0.05, s)) * step(0.35, r);
+}
 
 float grid_line(vec2 p, float size) {
 	vec2 g = abs(fract(p / size - 0.5) - 0.5) / fwidth(p / size);
@@ -23,5 +42,13 @@ void fragment() {
 	float pulse = smoothstep(18.0, 0.0, abs(fract(dist / 400.0 - TIME * 0.05) * 400.0 - 200.0));
 	float fade = 1.0 - smoothstep(300.0, 1400.0, length(wp.xz - CAMERA_POSITION_WORLD.xz));
 	vec3 c = line_color * max(fine, coarse) * 1.5 + pulse_color * coarse * pulse * 2.5;
+	// Street traffic on streets every 40 m: one direction white, the other red.
+	vec2 g = wp.xz / cell;
+	float on_x = 1.0 - smoothstep(0.0, 0.03, abs(fract(g.y + 0.5) - 0.5));   // street running along X
+	float on_z = 1.0 - smoothstep(0.0, 0.03, abs(fract(g.x + 0.5) - 0.5));   // street running along Z
+	float tx = traffic(wp.x, floor(g.y + 0.5), 1.0) * on_x;
+	float tx2 = traffic(-wp.x, floor(g.y + 0.5), -1.0) * on_x;
+	float tz = traffic(wp.z, floor(g.x + 0.5), 1.0) * on_z;
+	c += (head_color * (tx + tz) + tail_color * tx2) * 2.2;
 	ALBEDO = vec3(0.005, 0.004, 0.02) + c * fade;
 }
