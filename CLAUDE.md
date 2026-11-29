@@ -9,6 +9,7 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 - Expensive rendering features must respect `Graphics.high_quality` (Low tier must stay playable on weak GPUs).
 - Shaders: expose tunables as `uniform`s with `group_uniforms` and hints; comment non-obvious maths.
 - The race manager (`main.gd`) owns progress, places and respawns. The HUD (`hud.gd`) only displays state.
+- Flow: title (`ui/title_screen.gd`) → garage (`showroom.gd` 3D carousel + `ui/garage_ui.gd`) → race → back to garage. UI pieces emit signals; `main.gd` wires them. New UI uses the `Neon` helpers in `ui/neon.gd` for a consistent look.
 - Tuning lives in `@export` vars, not scattered magic numbers.
 - Physics runs at 120 Hz. Car forces and velocity changes happen in `Car._integrate_forces`.
 - Use original names, shapes, colours and audio only. Don't copy existing games' content.
@@ -21,5 +22,6 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 godot --headless --path . --import                 # refresh class cache after adding class_name scripts
 godot --headless --path . -- --mechtest            # jump / double jump / air roll / boost
 godot --headless --path . -- --autotest            # full AI race must finish with 0 exit code
+godot --headless --path . -- --carouseltest        # garage carousel physics must PASS
 ```
 Never claim either check passed without running it.

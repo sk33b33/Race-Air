@@ -33,8 +33,22 @@ Because of the NonCommercial licences, builds that include them are **non-commer
 
 The first time you open the project, Godot imports it. That creates the `.godot/` folder, which git ignores.
 
+## Title screen and garage
+- **Touch to enter:** the title screen waits for any tap, click, key or pad button.
+- **Showroom carousel:** all four cars sit on a floating neon turntable. **Swipe or drag** left/right to spin it. It keeps its momentum, friction slows it, and once it's slow enough the nearest car glides into the centre and locks. ◀ ▶, the arrow keys or the d-pad step one car at a time.
+- **Tabs** (translucent neon tiles):
+  - **SHOWROOM** shows the car's name and performance tiles: top speed, acceleration, handling, boost and air control. The cars differ slightly but are balanced.
+  - **CAR SETUP** has paint swatches that repaint the car live, saved per car.
+  - **RACE** sets 3 or 4 racers and 1–9 laps.
+- **RACE ▶** (or Enter / pad A) starts. You race the car in the centre, and the AIs take the other cars.
+- **☰ side menu** (or Esc / Start) slides out with:
+  - **Profile:** editable pilot name, plus races, wins, podiums and best time.
+  - **Settings:** graphics High/Low and camera effects.
+  - **Controls**, **Credits** and **Quit**.
+- **Saving:** the profile, car choice, paints and race settings are saved locally in `user://profile.cfg`.
+
 ## How a match works
-- In the main menu, pick **3 racers** (you + 2 AI) or **4 racers** (you + 3 AI), and 1–9 laps (default 3).
+- Pick your car and race settings in the garage.
 - After a 3‑2‑1 countdown, race around the circuit. Your place, lap, time, speed and boost show on the HUD.
 - The circuit (about 1.1 km) has a **36 m vertical loop** right after the start, **banked turns**, a **ramp with a gap** (hit it fast and boost; if you come up short, use your double jump) and a **360° corkscrew** where you drive upside down. While your wheels are on the road, gravity pulls you toward the road surface, so you stay on through the loop and corkscrew. In the air, normal gravity takes over again.
 - **Boost pads** (orange chevrons) refill 40 boost. Boost also recharges slowly while your wheels are on the ground.
@@ -71,6 +85,9 @@ scripts/light_trail.gd Light-trail ribbons
 scripts/world_builder.gd  Environment/post-processing, sky, skyline city, billboards, quality switch
 scripts/screen_fx.gd   Speed lines / boost tint / vignette overlay
 scripts/graphics.gd    Graphics quality setting
+scripts/showroom.gd    Garage turntable: display cars, swipe/momentum/lock carousel, showroom camera
+scripts/profile.gd     Saved profile, stats, car choice, paints, race settings
+scripts/ui/            Neon UI kit (neon.gd), title screen, garage UI with tabs and side menu
 scripts/track.gd       Circuit generated from a spline: road, walls, ramp gap, boost pads, start arch
 scripts/ai_controller.gd       AI driver (racing line, braking for bends, boost, air levelling)
 scripts/player_controller.gd   Reads player input into the car
@@ -89,5 +106,6 @@ These run headless (no window):
 ```bash
 godot --headless --path . -- --mechtest   # verifies jump, double jump, air roll and boost; exit code 0 = pass
 godot --headless --path . -- --autotest   # full 4-AI, 3-lap race; prints standings and exits 0 if everyone finishes
+godot --headless --path . -- --carouseltest  # garage carousel: flings lose energy, always lock onto a car, steps land right
 ```
 Screenshot helper (needs a display): `godot --path . -- --shot=out.png --shot-time=10` (add `--low` for Low graphics)

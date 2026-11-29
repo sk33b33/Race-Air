@@ -9,20 +9,24 @@ extends Node3D
 ##   --shot=PATH  saves a screenshot a few seconds into the race, then quits
 ##   --low        start with LOW graphics quality
 
-enum State { MENU, COUNTDOWN, RACING, DONE }
+enum State { TITLE, GARAGE, COUNTDOWN, RACING, DONE }
 
-const CAR_COLORS := [Color(0.1, 0.85, 1.0), Color(1.0, 0.3, 0.75), Color(1.0, 0.7, 0.1), Color(0.45, 1.0, 0.35)]
 const AI_NAMES := ["VOLT", "NOVA", "RIFT", "BLAZE"]
 const FINISH_GRACE := 25.0  ## seconds the race keeps going for AIs after you finish
 
 var track: Track
 var world: WorldBuilder
 var screen_fx: ScreenFx
+var showroom: Showroom
+var garage: GarageUI
+var title: TitleScreen
+var _recorded := false
+var _spin_at_start := 0.0
 var camera: ChaseCamera
 var hud: Hud
 var cars: Array[Car] = []
 var human: Car = null
-var state := State.MENU
+var state := State.TITLE
 var num_players := 4
 var laps := 3
 var race_time := 0.0
@@ -44,6 +48,7 @@ var _test_time := 0.0
 
 func _ready() -> void:
 	InputSetup.setup()
+	Profile.load_profile()
 	if "--low" in OS.get_cmdline_user_args():
 		Graphics.high_quality = false
 	world = WorldBuilder.new()
@@ -57,14 +62,30 @@ func _ready() -> void:
 	camera.make_current()
 	hud = Hud.new()
 	add_child(hud)
-	hud.start_requested.connect(_on_start_requested)
 	hud.restart_requested.connect(func(): start_match(num_players, laps))
-	hud.menu_requested.connect(_to_menu)
-	hud.graphics_changed.connect(_on_graphics_changed)
-	hud.effects_changed.connect(func(on: bool): camera.reduced_effects = not on)
+	hud.menu_requested.connect(_to_garage)
 	screen_fx = ScreenFx.new()
 	screen_fx.camera = camera
 	add_child(screen_fx)
+	showroom = Showroom.new()
+	add_child(showroom)
+	garage = GarageUI.new()
+	add_child(garage)
+	garage.race_requested.connect(_on_race_requested)
+	garage.nudge.connect(func(d: int): showroom.nudge(d))
+	garage.paint_picked.connect(_on_paint_picked)
+	garage.graphics_changed.connect(_on_graphics_changed)
+	garage.effects_changed.connect(func(on: bool): camera.reduced_effects = not on)
+	showroom.selected_changed.connect(_on_showroom_selected)
+	title = TitleScreen.new()
+	add_child(title)
+	title.entered.connect(_to_garage)
+	var testing := false
+	for arg in OS.get_cmdline_user_args():
+		if arg in ["--autotest", "--mechtest"] or arg.begins_with("--shot="):
+			testing = true
+	if testing and not "--menu" in OS.get_cmdline_user_args():
+		title.visible = false
 
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--autotest":
@@ -81,6 +102,23 @@ func _ready() -> void:
 		# Screenshot runs on a software renderer: render fewer frames by letting
 		# physics catch up in bigger chunks (does not change the simulation).
 		Engine.max_physics_steps_per_frame = 120
+	var args := OS.get_cmdline_user_args()
+	if "--carouseltest" in args:
+		_carousel_test()
+		return
+	if "--garage" in args:
+		title.visible = false
+		_to_garage()
+		for arg in args:
+			if arg.begins_with("--garage-tab="):
+				garage._select_tab(int(arg.substr(13)))
+			elif arg.begins_with("--spin="):
+				_spin_at_start = float(arg.substr(7))
+		if "--sidemenu" in args:
+			garage.toggle_menu()
+			garage._menu_pages["PROFILE"].visible = true
+			garage._menu_pages["SETTINGS"].visible = true
+		return
 	if _autotest:
 		print("[autotest] track samples=%d length=%.0fm gap=%d..%d loop=%s top=%d cork=%s mid=%d" % [track.count, track.count * Track.SPACING, track.gap_start, track.gap_end, track.loop_range, track.loop_top, track.cork_range, track.cork_mid])
 		start_match(4, 3, true)
@@ -97,7 +135,7 @@ func _ready() -> void:
 		camera.global_position = track.point(-8) + track.fwd(-8) * 13.0 + track.right(-8) * 2.5 + Vector3.UP * 3.6
 		camera.look_at(track.point(-8) - track.fwd(-8) * 1.0 + Vector3.UP * 0.4, Vector3.UP)
 		camera.fov = 58.0
-	elif _shot_path != "" and not "--menu" in OS.get_cmdline_user_args():
+	elif _shot_path != "" and not ("--menu" in OS.get_cmdline_user_args() or "--garage" in OS.get_cmdline_user_args()):
 		var shot_laps := 3
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--laps="):
@@ -122,15 +160,37 @@ func _on_graphics_changed(_high: bool) -> void:
 	world.apply_quality()
 
 
-func _on_start_requested(p: int, l: int) -> void:
-	start_match(p, l)
-
-
-func _to_menu() -> void:
+func _to_garage() -> void:
 	_clear_cars()
-	state = State.MENU
-	camera.target = null
-	hud.show_menu()
+	get_tree().paused = false
+	state = State.GARAGE
+	title.visible = false
+	hud.hide_all()
+	camera.reduced_effects = not garage.effects_on
+	showroom.visible = true
+	showroom.activate(camera, Profile.car_index)
+	garage.show_garage(Profile.car_index)
+
+
+func _on_showroom_selected(i: int) -> void:
+	Profile.car_index = i
+	Profile.save_profile()
+	garage.show_car(i)
+
+
+func _on_paint_picked(col: Color) -> void:
+	Profile.set_paint_for(showroom.selected, col)
+	showroom.set_paint(showroom.selected, col)
+	garage.show_car(showroom.selected)
+
+
+func _on_race_requested() -> void:
+	Profile.car_index = showroom.selected
+	Profile.save_profile()
+	garage.visible = false
+	showroom.deactivate()
+	showroom.visible = false
+	start_match(Profile.racers, Profile.laps)
 
 
 func _clear_cars() -> void:
@@ -150,16 +210,32 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	done_timer = 0.0
 	_human_lap = 0
 	_last_count_shown = -1
+	_recorded = false
+	if showroom != null:
+		showroom.deactivate()
+		showroom.visible = false
+	if garage != null:
+		garage.visible = false
+	if title != null:
+		title.visible = false
+	camera.fov = 74.0
+	# One model per grid slot, never repeated: the player drives the car
+	# picked in the showroom (car 0 in tests, so saved profiles don't change
+	# test results); the AIs take the remaining models in roster order.
+	var testing := _autotest or _mechtest or _shot_path != ""
+	var player_model := 0 if testing else Profile.car_index
+	var ai_models := []
+	for m in CarRoster.ENTRIES.size():
+		if all_ai or m != player_model:
+			ai_models.append(m)
 	var lane_offsets := [-4.5, 4.5, -4.5, 4.5]
 	for k in num_players:
 		var car := Car.new()
 		var is_player := (k == num_players - 1) and not all_ai
 		car.is_human = is_player
-		car.body_color = CAR_COLORS[k % CAR_COLORS.size()]
-		# One model per grid slot, never repeated: the player always drives
-		# roster car 0, the AIs take the rest in order.
-		var ai_slot := k if k < num_players - 1 or all_ai else -1
-		car.model_index = 0 if is_player else (ai_slot + (0 if all_ai else 1))
+		car.model_index = player_model if is_player else ai_models[k]
+		car.body_color = Profile.paint_for(car.model_index) if is_player and not testing else CarRoster.get_entry(car.model_index)["color"]
+		CarRoster.apply_stats(car, car.model_index)
 		car.display_name = "YOU" if is_player else (AI_NAMES[k] if k < AI_NAMES.size() else "AI %d" % k)
 		var row := k / 2
 		var start_idx := track.wrapi_idx(-6 - row * 5)
@@ -190,9 +266,12 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 # --------------------------------------------------------------------- loop --
 
 func _physics_process(dt: float) -> void:
+	if _spin_at_start != 0.0 and _test_time > 0.5:
+		showroom.spin = _spin_at_start
+		_spin_at_start = 0.0
 	if _autotest or _mechtest or _shot_path != "":
 		_run_tests(dt)
-	if state == State.MENU:
+	if state == State.TITLE or state == State.GARAGE:
 		return
 	for car in cars:
 		_update_progress(car)
@@ -217,7 +296,7 @@ func _physics_process(dt: float) -> void:
 			_check_finishes()
 			_apply_catch_up()
 
-	if human != null and state != State.MENU:
+	if human != null:
 		var lap := int(floor(human.progress / track.count)) + 1
 		if lap != _human_lap and state == State.RACING and lap >= 2 and lap <= laps:
 			hud.flash("FINAL LAP" if lap == laps else "LAP %d" % lap)
@@ -311,6 +390,10 @@ func _check_finishes() -> void:
 
 func _on_human_finished() -> void:
 	state = State.DONE
+	if not _recorded and not (_autotest or _mechtest or _shot_path != ""):
+		_recorded = true
+		_update_places()
+		Profile.record_race(human.place, human.finish_time)
 	done_timer = 0.0
 	hud.paused_allowed = false
 	hud.set_center("FINISH!", Hud.PINK)
@@ -458,3 +541,52 @@ func _triggered_shot(dt: float) -> void:
 				if _stunt_shots < times.size() and _stunt_t >= times[_stunt_shots]:
 					_stunt_shots += 1
 					_capture(_shot_path.replace(".png", "_%d.png" % _stunt_shots), _stunt_shots == times.size())
+
+
+## Headless check of the showroom carousel: flings it at many speeds in
+## both directions and verifies that the spin only loses energy while
+## coasting, always locks exactly onto a car slot, and that arrow-key
+## nudges land on the next / previous car.
+func _carousel_test() -> void:
+	var dt := 1.0 / 120.0
+	var step := TAU / CarRoster.ENTRIES.size()
+	var ok := true
+	for v in [0.5, 1.5, 3.0, 5.0, 8.0, 12.0, -0.8, -2.5, -6.0, -11.0]:
+		showroom.select_immediately(0)
+		showroom.angle += 0.2  # start a little off-centre
+		showroom.spin = v
+		var t := 0.0
+		var peak_after := 0.0
+		var energy_ok := true
+		var prev := absf(v)
+		var max_lock_speed := 0.0
+		while t < 20.0 and not showroom.is_settled():
+			var coasting := showroom.is_coasting()
+			showroom.step_physics(dt)
+			t += dt
+			var sp := absf(showroom.spin)
+			# While coasting the spin must only ever lose energy.
+			if coasting and showroom.is_coasting() and sp > prev + 1e-6:
+				energy_ok = false
+			if not coasting:
+				max_lock_speed = maxf(max_lock_speed, sp)
+			prev = sp
+		var residual := absf(showroom.angle - roundf(showroom.angle / step) * step)
+		var locked := showroom.is_settled() and residual < 0.001
+		var slot := posmod(-roundi(showroom.angle / step), CarRoster.ENTRIES.size())
+		print("[carousel] fling %+5.1f rad/s -> slot %d after %.2fs  residual=%.5f rad  coasting_energy_loss_only=%s  lock_peak=%.2f rad/s  locked=%s" % [v, slot, t, residual, energy_ok, max_lock_speed, locked])
+		# The lock-in must be gentle: never faster than the speed it took over at.
+		ok = ok and locked and energy_ok and slot == showroom.selected and max_lock_speed <= showroom.snap_speed + 0.05
+	# Keyboard / button nudges.
+	showroom.select_immediately(1)
+	for d in [1, 1, -1, 1]:
+		var want := posmod(showroom.selected + d, CarRoster.ENTRIES.size())
+		showroom.nudge(d)
+		var t2 := 0.0
+		while t2 < 5.0 and not showroom.is_settled():
+			showroom.step_physics(dt)
+			t2 += dt
+		print("[carousel] nudge %+d -> slot %d (want %d) in %.2fs" % [d, showroom.selected, want, t2])
+		ok = ok and showroom.selected == want and showroom.is_settled()
+	print("[carousel] RESULT ", "PASS" if ok else "FAIL")
+	get_tree().quit(0 if ok else 1)

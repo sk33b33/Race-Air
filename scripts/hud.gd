@@ -3,26 +3,18 @@ extends CanvasLayer
 ## All 2D UI: main menu, race HUD, countdown, pause and results.
 ## Displays race state; it never owns race logic.
 
-signal start_requested(players: int, laps: int)
 signal restart_requested
 signal menu_requested
-signal graphics_changed(high: bool)
-signal effects_changed(enabled: bool)
 
 const CYAN := Color(0.1, 0.9, 1.0)
 const PINK := Color(1.0, 0.3, 0.8)
 const AMBER := Color(1.0, 0.65, 0.1)
 
-var players := 4
-var laps := 3
 var paused_allowed := false
 
-var _menu: Control
 var _race: Control
 var _results: Control
 var _pause: Control
-var _players_btns: Array[Button] = []
-var _laps_label: Label
 var _pos_label: Label
 var _lap_label: Label
 var _time_label: Label
@@ -35,7 +27,6 @@ var _center: Label
 var _flash: Label
 var _results_list: Label
 var _results_title: Label
-var _start_btn: Button
 var _again_btn: Button
 var _resume_btn: Button
 var _flash_time := 0.0
@@ -43,11 +34,10 @@ var _flash_time := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_build_menu()
 	_build_race()
 	_build_results()
 	_build_pause()
-	show_menu()
+	hide_all()
 
 
 # ------------------------------------------------------------------ helpers --
@@ -99,106 +89,6 @@ func _centered(child: Control) -> Control:
 	c.add_child(child)
 	add_child(c)
 	return c
-
-
-# --------------------------------------------------------------------- menu --
-
-func _build_menu() -> void:
-	var panel := _panel()
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	panel.add_child(v)
-	var title := _label("RACE AIR", 96, CYAN)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(title)
-	var sub := _label("Drive  ·  Boost  ·  Jump  ·  Double Jump  ·  Air Roll", 22, PINK)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(sub)
-	v.add_child(HSeparator.new())
-
-	var prow := HBoxContainer.new()
-	prow.alignment = BoxContainer.ALIGNMENT_CENTER
-	prow.add_theme_constant_override("separation", 12)
-	prow.add_child(_label("Racers:", 26))
-	for n in [3, 4]:
-		var b := _button("%d  (you + %d AI)" % [n, n - 1])
-		b.toggle_mode = true
-		b.pressed.connect(_set_players.bind(n))
-		prow.add_child(b)
-		_players_btns.append(b)
-	v.add_child(prow)
-
-	var lrow := HBoxContainer.new()
-	lrow.alignment = BoxContainer.ALIGNMENT_CENTER
-	lrow.add_theme_constant_override("separation", 12)
-	lrow.add_child(_label("Laps:", 26))
-	var minus := _button("-")
-	minus.custom_minimum_size = Vector2(56, 56)
-	minus.pressed.connect(func(): _set_laps(laps - 1))
-	_laps_label = _label(str(laps), 30, AMBER)
-	_laps_label.custom_minimum_size = Vector2(50, 0)
-	_laps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var plus := _button("+")
-	plus.custom_minimum_size = Vector2(56, 56)
-	plus.pressed.connect(func(): _set_laps(laps + 1))
-	lrow.add_child(minus)
-	lrow.add_child(_laps_label)
-	lrow.add_child(plus)
-	v.add_child(lrow)
-
-	var grow := HBoxContainer.new()
-	grow.alignment = BoxContainer.ALIGNMENT_CENTER
-	grow.add_theme_constant_override("separation", 12)
-	var gfx := _button("GRAPHICS: HIGH")
-	gfx.pressed.connect(func():
-		Graphics.high_quality = not Graphics.high_quality
-		gfx.text = "GRAPHICS: HIGH" if Graphics.high_quality else "GRAPHICS: LOW"
-		graphics_changed.emit(Graphics.high_quality))
-	var fx := _button("CAMERA FX: ON")
-	fx.pressed.connect(func():
-		var on := fx.text.ends_with("OFF")
-		fx.text = "CAMERA FX: ON" if on else "CAMERA FX: OFF"
-		effects_changed.emit(on))
-	grow.add_child(gfx)
-	grow.add_child(fx)
-	v.add_child(grow)
-
-	_start_btn = _button("START RACE")
-	_start_btn.custom_minimum_size = Vector2(360, 64)
-	_start_btn.pressed.connect(func(): start_requested.emit(players, laps))
-	var srow := CenterContainer.new()
-	srow.add_child(_start_btn)
-	v.add_child(srow)
-	v.add_child(HSeparator.new())
-
-	var help := _label(
-		"KEYBOARD   W/S drive · A/D steer · SPACE jump (again in air = double jump)\n" +
-		"           SHIFT boost · Q/E air roll · W/S pitch in air · CTRL drift · R reset · ESC pause\n" +
-		"GAMEPAD    RT/LT drive · L-stick steer & pitch · A jump · B boost · LB/RB air roll\n" +
-		"           X drift · Y reset · START pause", 17, Color(0.8, 0.85, 1.0))
-	v.add_child(help)
-	var credit := _label(CarRoster.credits_text(), 13, Color(0.6, 0.62, 0.75))
-	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	credit.custom_minimum_size = Vector2(700, 0)
-	v.add_child(credit)
-	_menu = _centered(panel)
-	_set_players(players)
-
-
-func _set_players(n: int) -> void:
-	players = n
-	for i in _players_btns.size():
-		var on := (i + 3 == n)
-		_players_btns[i].button_pressed = on
-		_players_btns[i].add_theme_color_override("font_color", CYAN if on else Color(0.7, 0.7, 0.8))
-		_players_btns[i].add_theme_color_override("font_pressed_color", CYAN)
-
-
-func _set_laps(n: int) -> void:
-	laps = clampi(n, 1, 9)
-	_laps_label.text = str(laps)
 
 
 # ------------------------------------------------------------------ race HUD --
@@ -330,7 +220,7 @@ func _build_pause() -> void:
 	var r := _button("RESTART RACE")
 	r.pressed.connect(_on_pause_restart)
 	v.add_child(r)
-	var m := _button("MAIN MENU")
+	var m := _button("GARAGE")
 	m.pressed.connect(_on_pause_menu)
 	v.add_child(m)
 	_pause = _centered(panel)
@@ -368,7 +258,7 @@ func _build_results() -> void:
 	row.add_theme_constant_override("separation", 16)
 	_again_btn = _button("RACE AGAIN")
 	_again_btn.pressed.connect(func(): restart_requested.emit())
-	var menu := _button("MAIN MENU")
+	var menu := _button("GARAGE")
 	menu.pressed.connect(func(): menu_requested.emit())
 	row.add_child(_again_btn)
 	row.add_child(menu)
@@ -393,18 +283,16 @@ func show_results(cars_by_place: Array, player: Car, final: bool) -> void:
 
 # -------------------------------------------------------------------- states --
 
-func show_menu() -> void:
+## Hides every race screen (title / garage are separate layers).
+func hide_all() -> void:
 	paused_allowed = false
-	_menu.visible = true
 	_race.visible = false
 	_results.visible = false
 	_pause.visible = false
-	_start_btn.grab_focus()
 
 
 func show_race() -> void:
 	paused_allowed = true
-	_menu.visible = false
 	_race.visible = true
 	_results.visible = false
 	_pause.visible = false

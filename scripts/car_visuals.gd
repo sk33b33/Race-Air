@@ -10,6 +10,9 @@ var car: Car
 var _wheel_steer: Array[Node3D] = []
 var _wheel_spin: Array[Node3D] = []
 var _wheel_rest_y: Array[float] = []
+var _paint_mat: StandardMaterial3D
+var _trim_mat: StandardMaterial3D
+var _under_light: OmniLight3D
 var _flame: MeshInstance3D
 var _boost_particles: Array[GPUParticles3D] = []
 var _exhaust_light: OmniLight3D
@@ -121,6 +124,20 @@ func _build_body() -> void:
 	_rig_wheels(wheel_meshes)
 
 
+## Repaints the car live (showroom paint swatches).
+func set_paint_color(col: Color) -> void:
+	car.body_color = col
+	if _paint_mat != null:
+		_paint_mat.albedo_color = col
+	if _trim_mat != null:
+		_trim_mat.albedo_color = col.lightened(0.2)
+		_trim_mat.emission = col
+	if _under_light != null:
+		_under_light.light_color = col
+	for t in _trails:
+		t.color = col
+
+
 func _find_wheel_meshes(model: Node, pattern: String) -> Array[MeshInstance3D]:
 	var re := RegEx.create_from_string(pattern)
 	var out: Array[MeshInstance3D] = []
@@ -170,6 +187,7 @@ static func _corner_index(p: Vector3, center: Vector3) -> int:
 func _recolor(model: Node) -> void:
 	var col := car.body_color
 	var paint := StandardMaterial3D.new()
+	_paint_mat = paint
 	paint.albedo_color = col
 	paint.metallic = 0.55
 	paint.roughness = 0.18
@@ -180,6 +198,7 @@ func _recolor(model: Node) -> void:
 	paint.rim = 0.25
 	paint.rim_tint = 0.6
 	var trim := StandardMaterial3D.new()
+	_trim_mat = trim
 	trim.albedo_color = col.lightened(0.2)
 	trim.metallic = 0.3
 	trim.roughness = 0.2
@@ -278,6 +297,7 @@ func _local_aabb(n: Node) -> AABB:
 func _build_lights() -> void:
 	var under := OmniLight3D.new()
 	under.light_color = car.body_color
+	_under_light = under
 	under.light_energy = 2.2
 	under.omni_range = 4.5
 	under.position = Vector3(0, _ground_y + 0.3, 0)

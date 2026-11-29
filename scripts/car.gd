@@ -145,6 +145,24 @@ func respawn(xform: Transform3D, velocity: Vector3) -> void:
 	turtle_timer = 0.0
 
 
+## Suspension ray length at rest under the car's own weight (used to pose
+## display cars in the showroom).
+func rest_wheel_dist() -> float:
+	var g: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+	return suspension_rest + wheel_radius - (mass * g / 4.0) / spring_strength
+
+
+## Parks the car as a static display model (showroom): no physics, no input.
+func make_display() -> void:
+	freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+	freeze = true
+	collision_layer = 0
+	collision_mask = 0
+	locked = true
+	var d := rest_wheel_dist()
+	wheel_dist = [d, d, d, d]
+
+
 func add_boost(amount: float) -> void:
 	boost = minf(BOOST_MAX, boost + amount)
 
