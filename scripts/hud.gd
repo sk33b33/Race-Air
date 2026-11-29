@@ -178,6 +178,11 @@ func _build_menu() -> void:
 		"GAMEPAD    RT/LT drive · L-stick steer & pitch · A jump · B boost · LB/RB air roll\n" +
 		"           X drift · Y reset · START pause", 17, Color(0.8, 0.85, 1.0))
 	v.add_child(help)
+	var credit := _label("Car model: \"2013 Volkswagen Golf Design Vision GTI\" by Ddiaz Design (skfb.ly/pQDEW), CC BY-NC-SA 4.0. Not affiliated with Volkswagen. See CREDITS.md", 13, Color(0.6, 0.62, 0.75))
+	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	credit.custom_minimum_size = Vector2(700, 0)
+	v.add_child(credit)
 	_menu = _centered(panel)
 	_set_players(players)
 

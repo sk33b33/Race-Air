@@ -7,6 +7,8 @@ extends Camera3D
 var target: Car = null
 var orbit_center := Vector3(85, 0, -50)
 var reduced_effects := false
+var view_yaw := 0.0       ## rotates the chase view around the car (screenshots/showcase)
+var view_distance := 0.0  ## extra distance added to the chase distance
 
 var _dir := Vector3.FORWARD
 var _smooth_y := 0.0
@@ -59,10 +61,12 @@ func _process(delta: float) -> void:
 	_smooth_y = lerpf(_smooth_y, pos.y, 1.0 - exp(-9.0 * delta) if delta > 0.0 else 1.0)
 
 	var speed := vel.length()
-	var dist := 7.8 + speed * 0.045
-	var eye := Vector3(pos.x, _smooth_y, pos.z) - _dir * dist + Vector3.UP * 2.7
+	var dist := 7.8 + speed * 0.045 + view_distance
+	var view_dir := _dir.rotated(Vector3.UP, view_yaw)
+	var eye := Vector3(pos.x, _smooth_y, pos.z) - view_dir * dist + Vector3.UP * 2.7
 	global_position = eye
-	look_at(Vector3(pos.x, _smooth_y, pos.z) + _dir * 6.0 + Vector3.UP * 0.9, Vector3.UP)
+	var look_ahead := 6.0 if view_yaw == 0.0 else 0.0
+	look_at(Vector3(pos.x, _smooth_y, pos.z) + _dir * look_ahead + Vector3.UP * 0.9, Vector3.UP)
 	# Boost adds a faint constant rumble on top of event shake.
 	var rumble := 0.04 if target.boosting and not reduced_effects else 0.0
 	_trauma = maxf(0.0, _trauma - delta * 1.6)

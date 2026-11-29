@@ -9,10 +9,10 @@ var car: Car
 
 var _wheel_steer: Array[Node3D] = []
 var _wheel_spin: Array[Node3D] = []
+var _wheel_rest_y: Array[float] = []
 var _flame: MeshInstance3D
 var _boost_particles: Array[GPUParticles3D] = []
 var _exhaust_light: OmniLight3D
-var _nozzle_mat: StandardMaterial3D
 var _trails: Array[LightTrail] = []
 var _land_sparks: GPUParticles3D
 var _spin_angle := 0.0
@@ -24,7 +24,6 @@ func _ready() -> void:
 	car.jumped.connect(_on_jumped)
 	car.landed.connect(_on_landed)
 	_build_body()
-	_build_wheels()
 	_build_lights()
 	_build_boost_fx()
 	_build_trails()
@@ -69,164 +68,151 @@ func _box(size: Vector3, pos: Vector3, mat: Material, rot_deg := Vector3.ZERO) -
 	return _mesh(bm, pos, rot_deg)
 
 
-## Smooth wedge-shaped hull built by lofting rounded cross-sections along Z.
-static func build_hull_mesh() -> ArrayMesh:
-	# z, half width, top y, bottom y  (front of the car is -Z)
-	var sections := [
-		[-2.08, 0.50, 0.02, -0.10], [-1.85, 0.80, 0.10, -0.16], [-1.35, 0.93, 0.22, -0.19],
-		[-0.6, 0.97, 0.32, -0.20], [0.4, 0.99, 0.38, -0.20], [1.3, 0.99, 0.40, -0.20],
-		[1.8, 0.95, 0.38, -0.19], [2.0, 0.86, 0.30, -0.14]]
-	var ring := 24
-	var exponent := 2.0 / 4.0  # superellipse: rounded box
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var verts := []
-	for s in sections:
-		var cy: float = (s[2] + s[3]) * 0.5
-		var hh: float = (s[2] - s[3]) * 0.5
-		var row := []
-		for k in ring:
-			var a := TAU * k / ring
-			var c := cos(a)
-			var sn := sin(a)
-			var x: float = s[1] * signf(c) * pow(absf(c), exponent)
-			var y: float = cy + hh * signf(sn) * pow(absf(sn), exponent)
-			row.append(Vector3(x, y, s[0]))
-		verts.append(row)
-	for i in sections.size() - 1:
-		for k in ring:
-			var k2 := (k + 1) % ring
-			var a: Vector3 = verts[i][k]
-			var b: Vector3 = verts[i][k2]
-			var c2: Vector3 = verts[i + 1][k2]
-			var d: Vector3 = verts[i + 1][k]
-			for v in [a, c2, b, a, d, c2]:
-				st.add_vertex(v)
-	# End caps.
-	for cap in [0, sections.size() - 1]:
-		var center := Vector3(0, (sections[cap][2] + sections[cap][3]) * 0.5, sections[cap][0])
-		for k in ring:
-			var p1: Vector3 = verts[cap][k]
-			var p2: Vector3 = verts[cap][(k + 1) % ring]
-			if cap == 0:
-				for v in [center, p1, p2]:
-					st.add_vertex(v)
-			else:
-				for v in [center, p2, p1]:
-					st.add_vertex(v)
-	st.index()
-	st.generate_normals()
-	return st.commit()
+const MODEL_PATH := "res://assets/models/golf_gti.glb"
+const MODEL_UNITS_TO_M := 100.0     ## the glTF nests two 0.01 scales (cm -> m)
+const MODEL_WHEELBASE := 2.614      ## metres, measured from the model
+const MODEL_WHEEL_RADIUS := 0.336   ## metres, measured from the model
+const MODEL_LENGTH := 4.255         ## metres, measured from the model
+## Interior parts hidden on LOW graphics to save draw calls.
+const INTERIOR_PARTS := ["SEAT", "PEDAL", "STEERING", "SHIFTER", "GEAR", "INTERIOR", "DOOR_PANEL"]
+const CORNERS := ["FL", "FR", "BL", "BR"]
+
+static var _model_scene: PackedScene
+
+var _model_scale := 1.0
+var _ground_y := -0.84
 
 
+## Places the shared car model (2013 VW Golf Design Vision GTI by Ddiaz
+## Design, CC BY-NC-SA 4.0 — see CREDITS.md) and recolours its paint.
 func _build_body() -> void:
+	if _model_scene == null:
+		_model_scene = load(MODEL_PATH)
+	var physics_wheelbase := absf(Car.WHEEL_MOUNTS[0].z - Car.WHEEL_MOUNTS[2].z)
+	_model_scale = physics_wheelbase / MODEL_WHEELBASE
+	# Height of the model's ground plane in car space with the suspension at rest.
+	var ray_len := car.suspension_rest + car.wheel_radius
+	var g: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+	var rest_dist := ray_len - (car.mass * g / 4.0) / car.spring_strength
+	var phys_wheel_center: float = Car.WHEEL_MOUNTS[0].y - (rest_dist - car.wheel_radius)
+	_ground_y = phys_wheel_center - car.wheel_radius  # tyres touch the same ground as the rays
+
+	var model_root := Node3D.new()
+	model_root.name = "Model"
+	# The model faces +Z; cars drive toward -Z, so turn it around.
+	model_root.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * MODEL_UNITS_TO_M * _model_scale), Vector3(0, _ground_y, 0))
+	add_child(model_root)
+	var model := _model_scene.instantiate()
+	model_root.add_child(model)
+	_recolor(model)
+	_rig_wheels(model)
+
+
+func _recolor(model: Node) -> void:
 	var col := car.body_color
-	var paint := ShaderMaterial.new()
-	paint.shader = load("res://shaders/car_paint.gdshader")
-	paint.set_shader_parameter("paint_color", col)
-	paint.set_shader_parameter("shift_color", Color(col.b, col.r * 0.6, col.g).lerp(Color(0.4, 0.1, 0.9), 0.5))
-	paint.set_shader_parameter("accent_color", Color(1, 1, 1).lerp(col, 0.25))
-	var hull := _mesh(build_hull_mesh(), Vector3(0, 0.08, 0))
-	hull.material_override = paint
-
-	var dark := _metal(Color(0.03, 0.035, 0.05), 0.35)
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.02, 0.03, 0.06)
-	glass.metallic = 1.0
-	glass.roughness = 0.04
-	glass.rim_enabled = true
-	glass.rim = 0.6
-	glass.emission_enabled = true
-	glass.emission = col * 0.25
-	var canopy_mesh := SphereMesh.new()
-	canopy_mesh.radius = 0.5
-	canopy_mesh.height = 1.0
-	canopy_mesh.radial_segments = 24
-	canopy_mesh.rings = 12
-	canopy_mesh.material = glass
-	_mesh(canopy_mesh, Vector3(0, 0.46, 0.15), Vector3(-4, 0, 0), Vector3(1.25, 0.62, 2.0))
-
-	# Side pods with glowing intakes.
-	var intake := _emissive(col, 4.0)
-	for side in [-1.0, 1.0]:
-		_box(Vector3(0.32, 0.3, 1.5), Vector3(0.98 * side, 0.12, 0.85), dark)
-		_box(Vector3(0.05, 0.16, 0.9), Vector3(1.15 * side, 0.14, 0.85), intake)
-		# Front splitter fins.
-		_box(Vector3(0.5, 0.04, 0.45), Vector3(0.62 * side, -0.1, -1.92), dark, Vector3(0, 12 * side, 0))
-
-	# Rear wing on two struts, with an accent edge.
-	_box(Vector3(2.15, 0.07, 0.55), Vector3(0, 0.86, 1.78), dark, Vector3(-6, 0, 0))
-	_box(Vector3(2.15, 0.03, 0.06), Vector3(0, 0.9, 1.5), _emissive(col, 2.5))
-	for side in [-1.0, 1.0]:
-		_box(Vector3(0.06, 0.45, 0.32), Vector3(0.62 * side, 0.6, 1.75), dark)
-		_box(Vector3(0.05, 0.35, 0.6), Vector3(1.08 * side, 0.82, 1.78), dark)  # end plates
-
-	# Headlights and tail light bar.
-	var head := _emissive(Color(0.85, 0.95, 1.0), 4.0)
-	for side in [-1.0, 1.0]:
-		_box(Vector3(0.42, 0.07, 0.06), Vector3(0.52 * side, 0.1, -2.0), head, Vector3(0, -14 * side, 0))
-	_box(Vector3(1.6, 0.07, 0.05), Vector3(0, 0.22, 2.03), _emissive(Color(1.0, 0.12, 0.2), 3.0))
-
-	# Twin exhaust nozzles; their inner glow brightens with boost.
-	_nozzle_mat = _emissive(Color(1.0, 0.5, 0.15), 1.0)
-	for side in [-0.38, 0.38]:
-		var outer := CylinderMesh.new()
-		outer.top_radius = 0.17
-		outer.bottom_radius = 0.2
-		outer.height = 0.3
-		outer.material = dark
-		_mesh(outer, Vector3(side, 0.02, 2.02), Vector3(90, 0, 0))
-		var inner := CylinderMesh.new()
-		inner.top_radius = 0.12
-		inner.bottom_radius = 0.12
-		inner.height = 0.02
-		inner.material = _nozzle_mat
-		_mesh(inner, Vector3(side, 0.02, 2.17), Vector3(90, 0, 0))
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = col
+	paint.metallic = 0.55
+	paint.roughness = 0.18
+	paint.clearcoat_enabled = true
+	paint.clearcoat = 1.0
+	paint.clearcoat_roughness = 0.05
+	paint.rim_enabled = true
+	paint.rim = 0.25
+	paint.rim_tint = 0.6
+	# The model's red pinstripe trim becomes glowing neon trim in the car colour.
+	var trim := StandardMaterial3D.new()
+	trim.albedo_color = col.lightened(0.2)
+	trim.metallic = 0.3
+	trim.roughness = 0.2
+	trim.emission_enabled = true
+	trim.emission = col
+	trim.emission_energy_multiplier = 1.2
+	var rims := StandardMaterial3D.new()
+	rims.albedo_color = Color(0.09, 0.09, 0.1)
+	rims.metallic = 0.9
+	rims.roughness = 0.25
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var interior := false
+		for part in INTERIOR_PARTS:
+			if String(m.get_parent().name).begins_with(part):
+				interior = true
+		if interior and not Graphics.high_quality:
+			m.visible = false
+		# Only large exterior panels cast shadows; this roughly halves the
+		# shadow-pass draw calls for a 274-part model.
+		var size := _local_aabb(m).size
+		if interior or maxf(size.x, maxf(size.y, size.z)) < 0.8:
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for si in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(si)
+			if mat == null:
+				continue
+			match mat.resource_name:
+				"body_livery_metal_damage":  # main body panels (white on the original)
+					m.set_surface_override_material(si, paint)
+				"paint_colour":              # red pinstripes / trim on the original
+					m.set_surface_override_material(si, trim)
+				"wheel_paint_damage_chrome":
+					m.set_surface_override_material(si, rims)
 
 
-func _build_wheels() -> void:
-	var tire := StandardMaterial3D.new()
-	tire.albedo_color = Color(0.02, 0.02, 0.025)
-	tire.roughness = 0.85
-	var hub := _metal(Color(0.5, 0.55, 0.6), 0.2)
-	var rim_glow := _emissive(car.body_color, 4.0)
-	for i in 4:
+## The model's wheel, brake-disc and hub meshes are authored around the
+## model origin. Re-parent each corner under a pivot at its wheel centre so
+## it can steer (pivot Y) and spin (child X) like the physics wheels.
+func _rig_wheels(model: Node) -> void:
+	_wheel_steer.resize(4)
+	_wheel_spin.resize(4)
+	_wheel_rest_y.resize(4)
+	for corner in CORNERS:
+		var parts: Array[Node3D] = []
+		for prefix in ["WHEEL_", "DISC_", "HUB_"]:
+			var n := model.find_child(prefix + corner + "Shape", true, false) as Node3D
+			if n != null:
+				parts.append(n)
+		if parts.is_empty():
+			continue
+		var center := _local_aabb(parts[0]).get_center()
+		# Map to the physics wheel with the same side and axle.
+		var idx := (0 if center.z < 0.0 else 2) + (0 if center.x < 0.0 else 1)
 		var steer := Node3D.new()
-		steer.position = Car.WHEEL_MOUNTS[i] + Vector3(0, -car.suspension_rest, 0)
+		steer.position = center
 		add_child(steer)
 		var spin := Node3D.new()
 		steer.add_child(spin)
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = car.wheel_radius
-		cyl.bottom_radius = car.wheel_radius
-		cyl.height = 0.34
-		cyl.radial_segments = 20
-		cyl.material = tire
-		var hub_mesh := CylinderMesh.new()
-		hub_mesh.top_radius = 0.24
-		hub_mesh.bottom_radius = 0.24
-		hub_mesh.height = 0.36
-		hub_mesh.radial_segments = 6  # hexagonal hub reads as spinning
-		hub_mesh.material = hub
-		var ring := TorusMesh.new()
-		ring.inner_radius = 0.27
-		ring.outer_radius = 0.31
-		ring.rings = 24
-		ring.ring_segments = 6
-		ring.material = rim_glow
-		for m in [cyl, hub_mesh]:
-			var mi := MeshInstance3D.new()
-			mi.mesh = m
-			mi.rotation_degrees = Vector3(0, 0, 90)
-			spin.add_child(mi)
-		var side := signf(Car.WHEEL_MOUNTS[i].x)
-		var rmi := MeshInstance3D.new()
-		rmi.mesh = ring
-		rmi.rotation_degrees = Vector3(0, 0, 90)
-		rmi.position = Vector3(0.17 * side, 0, 0)
-		spin.add_child(rmi)
-		_wheel_steer.append(steer)
-		_wheel_spin.append(spin)
+		for part in parts:
+			var rel := _rel_xform(part)
+			part.get_parent().remove_child(part)
+			spin.add_child(part)
+			part.transform = Transform3D(Basis(), -center) * rel
+		_wheel_steer[idx] = steer
+		_wheel_spin[idx] = spin
+		_wheel_rest_y[idx] = center.y
+
+
+## Transform of a descendant node relative to this CarVisuals node.
+func _rel_xform(n: Node) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var p := n
+	while p != null and p != self:
+		if p is Node3D:
+			t = (p as Node3D).transform * t
+		p = p.get_parent()
+	return t
+
+
+func _local_aabb(n: Node) -> AABB:
+	var result := AABB()
+	var first := true
+	var meshes := n.find_children("*", "MeshInstance3D", true, false)
+	if n is MeshInstance3D:
+		meshes.append(n)
+	for mi in meshes:
+		var a: AABB = _rel_xform(mi) * (mi as MeshInstance3D).get_aabb()
+		result = a if first else result.merge(a)
+		first = false
+	return result
 
 
 func _build_lights() -> void:
@@ -234,7 +220,7 @@ func _build_lights() -> void:
 	under.light_color = car.body_color
 	under.light_energy = 2.2
 	under.omni_range = 4.5
-	under.position = Vector3(0, -0.45, 0)
+	under.position = Vector3(0, _ground_y + 0.3, 0)
 	under.shadow_enabled = false
 	add_child(under)
 	if car.is_human and Graphics.high_quality:
@@ -243,7 +229,7 @@ func _build_lights() -> void:
 		spot.light_energy = 6.0
 		spot.spot_range = 45.0
 		spot.spot_angle = 28.0
-		spot.position = Vector3(0, 0.3, -2.1)
+		spot.position = Vector3(0, _ground_y + 0.7, -2.3)
 		spot.rotation_degrees = Vector3(-6, 0, 0)
 		add_child(spot)
 
@@ -252,7 +238,7 @@ func _build_name_tag() -> void:
 	var label := Label3D.new()
 	label.text = car.display_name
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position = Vector3(0, 2.0, 0)
+	label.position = Vector3(0, _ground_y + 2.2, 0)
 	label.font_size = 40
 	label.fixed_size = true          # constant size on screen at any distance
 	label.pixel_size = 0.0009
@@ -275,16 +261,16 @@ func _build_boost_fx() -> void:
 	core.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	core.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	cone.material = core
-	_flame = _mesh(cone, Vector3(0, 0.02, 2.6), Vector3(90, 0, 0))
+	_flame = _mesh(cone, Vector3(0, _ground_y + 0.35, 2.7), Vector3(90, 0, 0))
 	_flame.visible = false
 
-	for side in [-0.38, 0.38]:
+	for side in [-0.45, 0.45]:
 		var p := GPUParticles3D.new()
 		p.amount = Graphics.particles(60)
 		p.lifetime = 0.32
 		p.local_coords = false
 		p.emitting = false
-		p.position = Vector3(side, 0.02, 2.2)
+		p.position = Vector3(side, _ground_y + 0.35, 2.25)
 		var pm := ParticleProcessMaterial.new()
 		pm.direction = Vector3(0, 0, 1)
 		pm.spread = 7.0
@@ -317,7 +303,7 @@ func _build_boost_fx() -> void:
 	_exhaust_light.light_color = Color(1.0, 0.55, 0.2)
 	_exhaust_light.omni_range = 7.0
 	_exhaust_light.light_energy = 0.0
-	_exhaust_light.position = Vector3(0, 0.3, 2.8)
+	_exhaust_light.position = Vector3(0, _ground_y + 0.6, 2.9)
 	add_child(_exhaust_light)
 
 
@@ -350,7 +336,7 @@ func _build_trails() -> void:
 	for side in [-1.08, 1.08]:
 		var t := LightTrail.new()
 		t.anchor = self
-		t.local_offset = Vector3(side, 0.86, 2.0)
+		t.local_offset = Vector3(side * 0.85, _ground_y + 1.0, 2.15)
 		t.color = car.body_color
 		add_child(t)
 		_trails.append(t)
@@ -384,7 +370,7 @@ func _make_sparks() -> GPUParticles3D:
 	pm.color_ramp = gt
 	p.process_material = pm
 	p.draw_pass_1 = _glow_quad(0.35)
-	p.position = Vector3(0, -0.6, 0)
+	p.position = Vector3(0, _ground_y + 0.1, 0)
 	add_child(p)
 	return p
 
@@ -426,11 +412,16 @@ func _process(delta: float) -> void:
 	var v := car.linear_velocity
 	var b := car.global_transform.basis.orthonormalized()
 	var fwd_speed := v.dot(-b.z)
-	_spin_angle = fmod(_spin_angle - fwd_speed / car.wheel_radius * delta, TAU)
+	_spin_angle = fmod(_spin_angle - fwd_speed / (MODEL_WHEEL_RADIUS * _model_scale) * delta, TAU)
 	var steer_angle := -car.in_steer * deg_to_rad(24.0) * (1.0 if car.grounded else 0.4)
 	for i in 4:
 		var w := _wheel_steer[i]
-		var target_y: float = Car.WHEEL_MOUNTS[i].y - (car.wheel_dist[i] - car.wheel_radius)
+		if w == null:
+			continue
+		# Suspension travel relative to rest, applied to the model's wheel.
+		# rest_dist - dist: positive when compressed, negative when drooping in the air.
+		var travel: float = Car.WHEEL_MOUNTS[i].y - _ground_y - car.wheel_dist[i]
+		var target_y: float = _wheel_rest_y[i] + travel
 		w.position.y = lerpf(w.position.y, target_y, minf(1.0, 25.0 * delta))
 		if i < 2:
 			w.rotation.y = lerp_angle(w.rotation.y, steer_angle, minf(1.0, 12.0 * delta))
@@ -444,7 +435,6 @@ func _process(delta: float) -> void:
 	for p in _boost_particles:
 		p.emitting = boosting
 	_exhaust_light.light_energy = _boost_glow * 1.5
-	_nozzle_mat.emission_energy_multiplier = 1.0 + _boost_glow * 3.0
 
 	if _tag != null:
 		var cam := get_viewport().get_camera_3d()

@@ -5,10 +5,11 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
 **Car moves:** drive, boost, jump, double jump and air roll. There is also a drift.
 
 ![Race Air](docs/screenshot.png)
+![Car close-up](docs/screenshot_car.png)
 
 ## Graphics
 - **Renderer:** Forward+ with ACES tonemapping, bloom, screen-space reflections on the glossy road, SSAO, volumetric fog and soft moonlight shadows.
-- **Cars:** a smooth lofted hull with metallic clear-coat paint and glowing livery, a glass canopy, a wing and side pods. Wheels spin and steer, and have glowing rims. Each car has underglow and headlights.
+- **Cars:** every racer drives the same detailed car model, the *2013 Volkswagen Golf Design Vision GTI* by Ddiaz Design. Each racer gets its own clear-coat paint colour and glowing trim. The model's own wheels spin, steer and move with the suspension. Each car also has underglow and headlights.
 - **Car effects:** boost exhaust particles and light, light trails at speed, shock rings on jump and double jump, and sparks on hard landings.
 - **Track:** a road deck with panel detail, lane dashes and edge lights that pulse forward. Hex-pattern energy-glass barriers with neon tube rails, support pylons, holographic rings, and a lit underside you see when jumping the gap.
 - **World:** a procedural night sky with stars, nebula and a ringed planet. Below the track is a city skyline with randomly lit windows, blinking roof beacons and holo billboards, over a pulsing grid floor.
@@ -16,6 +17,9 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
 - **Menu toggles:**
   - **GRAPHICS: HIGH/LOW**: Low turns off SSR, SSAO, volumetric fog and shadows, and cuts particle counts.
   - **CAMERA FX: ON/OFF**: turns off shake, speed lines and FOV kick, if they make you motion-sick.
+
+## Credits and licence
+The car model is **"2013 Volkswagen Golf Design Vision GTI" by Ddiaz Design** ([skfb.ly/pQDEW](https://skfb.ly/pQDEW)), licensed **CC BY-NC-SA 4.0**. Because of that licence, builds that include it are **non-commercial only**. See [CREDITS.md](CREDITS.md) for details.
 
 ## Run it
 1. Install [Godot 4.5](https://godotengine.org/download) (the standard build; you don't need .NET).
@@ -55,7 +59,8 @@ project.godot          Godot project (120 Hz physics, physics interpolation on)
 scenes/main.tscn       Entry scene (everything else is built in code)
 scripts/main.gd        Race manager: menu → countdown → race → results, progress, places, respawn
 scripts/car.gd         Arcade car physics: raycast suspension, drive, grip, boost, jump/double jump, air control
-scripts/car_visuals.gd Car model, wheels, lights, boost particles, trails, jump/landing FX (visual only)
+scripts/car_visuals.gd Loads/recolours the car model, rigs its wheels, lights, boost particles, trails, jump/landing FX (visual only)
+assets/models/         Car model (golf_gti.glb) and its extracted textures
 scripts/light_trail.gd Light-trail ribbons
 scripts/world_builder.gd  Environment/post-processing, sky, skyline city, billboards, quality switch
 scripts/screen_fx.gd   Speed lines / boost tint / vignette overlay

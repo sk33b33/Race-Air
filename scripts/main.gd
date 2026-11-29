@@ -84,6 +84,10 @@ func _ready() -> void:
 				shot_laps = int(arg.substr(7))
 		start_match(4, shot_laps)
 		human.controller = AIController.new(track, 0.0, 1.0)
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--view-yaw="):
+				camera.view_yaw = deg_to_rad(float(arg.substr(11)))
+				camera.view_distance = -2.0
 
 
 func _on_graphics_changed(_high: bool) -> void:
@@ -322,7 +326,7 @@ func _run_tests(dt: float) -> void:
 		if _test_time > _shot_time:
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(_shot_path)
-			print("[shot] saved ", _shot_path)
+			print("[shot] saved ", _shot_path, "  draw_calls=", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " objects=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), " vram_MB=", int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0))
 			get_tree().quit()
 
 

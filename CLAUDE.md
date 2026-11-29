@@ -12,6 +12,7 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 - Tuning lives in `@export` vars, not scattered magic numbers.
 - Physics runs at 120 Hz. Car forces and velocity changes happen in `Car._integrate_forces`.
 - Use original names, shapes, colours and audio only. Don't copy existing games' content.
+- Exception: the car model in `assets/models/golf_gti.glb` is a third-party asset under CC BY-NC-SA 4.0 (see `CREDITS.md`). Keep its credit in `CREDITS.md` and on the main menu. Don't add commercial features (selling, paid builds) while it is in the game. Credit any new third-party asset the same way.
 
 ## Validate every change
 ```bash
