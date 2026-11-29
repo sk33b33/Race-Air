@@ -21,6 +21,8 @@ const SWATCHES := [
 const STAT_KEYS := [["speed", "TOP SPEED", Neon.CYAN], ["accel", "ACCEL", Neon.LIME],
 	["handling", "HANDLING", Neon.PINK], ["boost", "BOOST", Neon.AMBER], ["air", "AIR CONTROL", Neon.VIOLET]]
 const MENU_W := 400.0
+const PANEL_TEXT_W := 400.0   ## wrap width for text in the right panel
+const MENU_TEXT_W := 330.0    ## wrap width for text in the side menu
 
 var car_index := 0
 var effects_on := true
@@ -110,13 +112,10 @@ func _select_tab(i: int) -> void:
 	for k in _tab_pages.size():
 		_tab_pages[k].visible = (k == i)
 	_tab_panel.add_theme_stylebox_override("panel", Neon.glass(TAB_COLORS[i], 0.14, 18, 14))
-	# Pop the new page in.
+	# Fade the new page in.
 	var page := _tab_pages[i]
 	page.modulate.a = 0.0
-	page.position.x = 24.0
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(page, "modulate:a", 1.0, 0.2)
-	tw.tween_property(page, "position:x", 0.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	create_tween().tween_property(page, "modulate:a", 1.0, 0.22)
 
 
 # ---------------------------------------------------------------- car title --
@@ -141,14 +140,15 @@ func _build_car_title() -> void:
 
 func _build_tab_panel() -> void:
 	_tab_panel = Neon.panel(Neon.CYAN, 0.14, 18, 14)
-	Neon.place(_tab_panel, Control.PRESET_RIGHT_WIDE, -470, 120, -28, -150)
+	Neon.place(_tab_panel, Control.PRESET_RIGHT_WIDE, -470, 110, -28, -140)
 	_root.add_child(_tab_panel)
-	var stack := Control.new()
-	stack.clip_contents = false
+	# A container (not a bare Control) so pages fill the panel's width and
+	# word-wrapped text wraps at that width; only the visible page takes space.
+	var stack := VBoxContainer.new()
 	_tab_panel.add_child(stack)
 	_tab_pages = [_build_showroom_page(), _build_setup_page(), _build_race_page()]
 	for p in _tab_pages:
-		p.set_anchors_preset(Control.PRESET_FULL_RECT)
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		stack.add_child(p)
 
 
@@ -164,7 +164,8 @@ func _build_showroom_page() -> Control:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(grid)
 	for s in STAT_KEYS:
 		var tile := Neon.stat_tile(s[1], 70, s[2])
@@ -173,6 +174,7 @@ func _build_showroom_page() -> Control:
 		_stat_tiles[s[0]] = tile
 	_credit_label = Neon.label("", 13, Neon.DIM, false)
 	_credit_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_credit_label.custom_minimum_size.x = PANEL_TEXT_W
 	v.add_child(_credit_label)
 	return v
 
@@ -202,10 +204,12 @@ func _build_setup_page() -> Control:
 		_swatch_buttons.append(b)
 	var note := Neon.label("Paint is saved per car. Rivals keep their own colours.", 15, Neon.DIM, false)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size.x = PANEL_TEXT_W
 	v.add_child(note)
 	v.add_child(_section("LIVERY", Neon.PINK))
 	var trim := Neon.label("Neon trim, underglow and light trails follow your paint.", 15, Neon.TEXT, false)
 	trim.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	trim.custom_minimum_size.x = PANEL_TEXT_W
 	v.add_child(trim)
 	return v
 
@@ -388,15 +392,18 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			v.add_child(_fx_btn)
 			var n := Neon.label("Low graphics turns off reflections, ambient occlusion, volumetric fog, shadows and car interiors. Changes apply to the next race for cars.", 14, Neon.DIM, false)
 			n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			n.custom_minimum_size.x = MENU_TEXT_W
 			v.add_child(n)
 		"CONTROLS":
 			var c := Neon.label(
 				"KEYBOARD\nW/S drive · A/D steer · SPACE jump\nSPACE in air = double jump\nSHIFT boost · Q/E air roll · W/S pitch in air\nCTRL drift · R reset · ESC pause\n\nGAMEPAD\nRT/LT drive · L-stick steer & pitch\nA jump · B boost · LB/RB air roll\nX drift · Y reset · START pause\n\nGARAGE\nSwipe or drag to spin · ◀ ▶ / arrows to step", 15, Neon.TEXT, false)
 			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			c.custom_minimum_size.x = MENU_TEXT_W
 			v.add_child(c)
 		"CREDITS":
 			var c := Neon.label("Race Air: code, shaders, track, city and UI are original.\n\n" + "\n\n".join(_credit_lines()) + "\n\nFull details and licence terms in CREDITS.md. Not affiliated with any car manufacturer. Non-commercial build.", 14, Neon.TEXT, false)
 			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			c.custom_minimum_size.x = MENU_TEXT_W
 			v.add_child(c)
 	return p
 

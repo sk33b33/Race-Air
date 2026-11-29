@@ -173,6 +173,8 @@ func _to_garage() -> void:
 
 
 func _on_showroom_selected(i: int) -> void:
+	if state != State.GARAGE:
+		return  # e.g. the headless carousel test: don't touch the saved profile
 	Profile.car_index = i
 	Profile.save_profile()
 	garage.show_car(i)
@@ -442,11 +444,8 @@ func _run_tests(dt: float) -> void:
 	elif _shot_path != "" and _shot_at != "":
 		_triggered_shot(dt)
 	elif _shot_path != "":
-		if _test_time > _shot_time:
-			var img := get_viewport().get_texture().get_image()
-			img.save_png(_shot_path)
-			print("[shot] saved ", _shot_path, "  draw_calls=", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " objects=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), " vram_MB=", int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0))
-			get_tree().quit()
+		if _test_time > _shot_time and not _capturing:
+			_capture(_shot_path, true)
 
 
 func _mech_step() -> void:

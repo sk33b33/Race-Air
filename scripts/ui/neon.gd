@@ -77,11 +77,14 @@ static func panel(color: Color, alpha := 0.16, radius := 14, glow := 10) -> Pane
 static func stat_tile(title: String, value: float, color: Color) -> PanelContainer:
 	var p := panel(color, 0.12, 12, 8)
 	p.custom_minimum_size = Vector2(150, 0)
+	var sb: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
+	sb.set_content_margin_all(12)
+	p.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 3)
 	p.add_child(v)
-	v.add_child(label(title, 15, Color(color.lightened(0.3), 0.95), false))
-	var num := label(str(int(value)), 34, Color.WHITE)
+	v.add_child(label(title, 14, Color(color.lightened(0.3), 0.95), false))
+	var num := label(str(int(value)), 28, Color.WHITE)
 	num.name = "Value"
 	v.add_child(num)
 	var bar := ProgressBar.new()

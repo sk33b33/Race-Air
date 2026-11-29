@@ -138,7 +138,7 @@ func _build_stage() -> void:
 	spot.rotation_degrees = Vector3(-90, 0, 0)
 	spot.spot_angle = 22.0
 	spot.spot_range = 16.0
-	spot.light_energy = 9.0
+	spot.light_energy = 3.5
 	spot.light_color = Color(0.85, 0.9, 1.0)
 	spot.shadow_enabled = true
 	add_child(spot)
@@ -303,10 +303,15 @@ func is_settled() -> bool:
 			and absf(angle - roundf(angle / _step) * _step) < 0.001
 
 
-func _process(delta: float) -> void:
-	_time += delta
+## Carousel motion runs on the fixed physics tick, so it behaves the same at
+## any frame rate (and matches the headless carousel test).
+func _physics_process(delta: float) -> void:
 	step_physics(delta)
 	_update_pivot()
+
+
+func _process(delta: float) -> void:
+	_time += delta
 	if active and camera != null:
 		var d := VIEW_DIR.normalized()
 		var sway := Vector3(0, sin(_time * 0.4) * 0.15, 0) + d.cross(Vector3.UP) * sin(_time * 0.27) * 0.25
@@ -322,4 +327,4 @@ func _update_pivot() -> void:
 		var rel := wrapf(i * _step + angle, -PI, PI)
 		var front := clampf(1.0 - absf(rel) / (_step * 0.6), 0.0, 1.0)
 		_pad_mats[i].emission = Neon.CYAN.lerp(Neon.PINK, front)
-		_pad_mats[i].emission_energy_multiplier = 0.3 + front * 2.2
+		_pad_mats[i].emission_energy_multiplier = 0.25 + front * 0.7
