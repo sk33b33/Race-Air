@@ -10,6 +10,7 @@ extends Node3D
 ## angle == -i * step. Positive angle moves the front car to screen-right.
 
 signal selected_changed(index: int)
+signal locked(index: int)            ## the carousel settled on a car
 
 const CENTER := Vector3(95, 20, -80)
 const VIEW_DIR := Vector3(1.0, 0.0, 0.3)   ## from turntable centre toward the camera
@@ -260,6 +261,7 @@ func step_physics(dt: float) -> void:
 	elif _goto_slot != -9999:
 		if _approach(_goto_slot * _step, nudge_speed, dt, nudge_decel, 14.0):
 			_goto_slot = -9999
+			locked.emit(posmod(-roundi(angle / _step), cars.size()))
 	else:
 		if _lock_slot == -9999:
 			spin *= exp(-friction * dt)      # energy loss while coasting
@@ -270,6 +272,7 @@ func step_physics(dt: float) -> void:
 		if _lock_slot != -9999:
 			if _approach(_lock_slot * _step, snap_speed, dt, lock_decel, lock_response):
 				_lock_slot = -9999
+				locked.emit(posmod(-roundi(angle / _step), cars.size()))
 		else:
 			angle += spin * dt
 	var sel := posmod(-roundi(angle / _step), cars.size())

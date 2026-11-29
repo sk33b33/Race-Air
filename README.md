@@ -18,6 +18,24 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
   - **GRAPHICS: HIGH/LOW**: Low turns off SSR, SSAO, volumetric fog and shadows, and cuts particle counts.
   - **CAMERA FX: ON/OFF**: turns off shake, speed lines and FOV kick, if they make you motion-sick.
 
+## Sound and music
+All sound effects and both music tracks are **original**. They're synthesised from scratch by `tools/gen_audio.py`, which uses numpy and ffmpeg; no samples or third-party audio are used.
+
+- **Music:**
+  - a dreamy synthwave loop for the title and garage,
+  - a driving 116 bpm synthwave track for races, with drums, bass, arpeggio and lead.
+  - They crossfade between menu and race.
+- **Cars:**
+  - an engine whose pitch follows speed and throttle,
+  - boost roar, drift screech, and wind that rises with speed and in the air,
+  - jump, double-jump, landing, boost-burst, boost-pad, impact and respawn sounds.
+  - AI cars are positional, so you hear rivals go past.
+- **Race:** countdown beeps and GO, lap and final-lap chimes, and a finish fanfare.
+- **UI:** button clicks, carousel ticks and a lock "clunk", menu whoosh, and the title-enter sound.
+- **Volume:** ☰ → Settings has **Music** and **Sound FX** sliders, saved in your profile.
+
+To change or regenerate the audio, edit `tools/gen_audio.py` and run `python3 tools/gen_audio.py`. It writes to `assets/audio/`.
+
 ## Credits and licence
 The car models are third-party assets:
 - *2013 Volkswagen Golf Design Vision GTI* and *2009 Ford Focus RS* by Ddiaz Design, both CC BY-NC-SA 4.0.
@@ -120,6 +138,8 @@ scripts/graphics.gd    Graphics quality setting
 scripts/showroom.gd    Garage turntable: display cars, swipe/momentum/lock carousel, showroom camera
 scripts/profile.gd     Saved profile, stats, car choice, paints, race settings
 scripts/ui/            Neon UI kit (neon.gd), title screen, garage UI with tabs and side menu, touch controls + editor
+scripts/audio/         Sound (buses, effects, music crossfade) and CarAudio (engine, boost, drift, wind, one-shots)
+tools/gen_audio.py     Synthesises every sound effect and music track (original audio)
 scripts/scenery.gd     Track-side dressing and city life (lamps, boards, tunnels' hoops, traffic, searchlights, screens)
 scripts/track.gd       Circuit generated from a spline: road, walls, ramp gap, boost pads, start arch
 scripts/ai_controller.gd       AI driver (racing line, braking for bends, boost, air levelling)

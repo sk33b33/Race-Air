@@ -63,6 +63,7 @@ static func button(text: String, color: Color, size := 24, min_size := Vector2(2
 	b.add_theme_stylebox_override("pressed", pressed)
 	b.add_theme_stylebox_override("hover_pressed", pressed)
 	b.add_theme_stylebox_override("focus", focus)
+	b.pressed.connect(func(): Sound.ui("click"))
 	return b
 
 

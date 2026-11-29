@@ -201,7 +201,9 @@ func _build_setup_page() -> Control:
 		b.add_theme_stylebox_override("hover", hover)
 		b.add_theme_stylebox_override("pressed", hover)
 		b.add_theme_stylebox_override("focus", hover)
-		b.pressed.connect(func(): paint_picked.emit(c))
+		b.pressed.connect(func():
+			Sound.ui("confirm")
+			paint_picked.emit(c))
 		grid.add_child(b)
 		_swatch_buttons.append(b)
 	var note := Neon.label("Paint is saved per car. Rivals keep their own colours.", 15, Neon.DIM, false)
@@ -405,6 +407,30 @@ func _build_menu_page(id: String, color: Color) -> Control:
 				toggle_menu()
 				customize_controls.emit())
 			v.add_child(cust)
+			for row in [["MUSIC", "music_volume"], ["SOUND FX", "sfx_volume"]]:
+				var h := HBoxContainer.new()
+				h.add_theme_constant_override("separation", 10)
+				var l := Neon.label(row[0], 16, Neon.TEXT, false)
+				l.custom_minimum_size.x = 110
+				h.add_child(l)
+				var sl := HSlider.new()
+				sl.min_value = 0.0
+				sl.max_value = 1.0
+				sl.step = 0.05
+				sl.value = Profile.music_volume if row[1] == "music_volume" else Profile.sfx_volume
+				sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				sl.custom_minimum_size = Vector2(170, 32)
+				sl.value_changed.connect(func(val: float):
+					if row[1] == "music_volume":
+						Profile.music_volume = val
+					else:
+						Profile.sfx_volume = val
+					Profile.save_profile()
+					if Sound.instance != null:
+						Sound.instance.apply_volumes()
+					Sound.ui("tick"))
+				h.add_child(sl)
+				v.add_child(h)
 			var n := Neon.label("Low graphics turns off reflections, ambient occlusion, volumetric fog, shadows and car interiors. Changes apply to the next race for cars.", 14, Neon.DIM, false)
 			n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			n.custom_minimum_size.x = MENU_TEXT_W
@@ -433,6 +459,7 @@ func _credit_lines() -> Array:
 
 func toggle_menu() -> void:
 	_menu_open = not _menu_open
+	Sound.ui("whoosh")
 	_menu_dim.visible = true
 	var tw := create_tween().set_parallel(true)
 	var to_x := 0.0 if _menu_open else -MENU_W - 40.0

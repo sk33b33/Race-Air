@@ -27,4 +27,4 @@ What these licences mean for Race Air:
 "Volkswagen", "Golf", "GTI", "Ford", "Focus", "Tesla", "Roadster", "BMW" and "M3" are trademarks of their owners. Race Air is not affiliated with or endorsed by any car manufacturer.
 
 ## Everything else
-Code, shaders, track, sky, city and UI are original to Race Air.
+Code, shaders, track, sky, city, UI, sound effects and music are original to Race Air. The audio is synthesised by `tools/gen_audio.py`.

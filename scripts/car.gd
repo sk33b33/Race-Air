@@ -14,6 +14,8 @@ extends RigidBody3D
 
 signal jumped(is_double: bool)
 signal landed(air_time: float)  ## emitted on touchdown after real airtime
+signal boost_collected          ## a boost pad refilled the meter
+signal respawned                ## teleported back onto the track
 
 # --- Suspension -------------------------------------------------------------
 @export var suspension_rest := 0.5
@@ -142,6 +144,7 @@ func _physics_process(delta: float) -> void:
 func respawn(xform: Transform3D, velocity: Vector3) -> void:
 	_pending_reset = [xform, velocity]
 	respawns += 1
+	respawned.emit()
 	turtle_timer = 0.0
 
 
@@ -165,6 +168,7 @@ func make_display() -> void:
 
 func add_boost(amount: float) -> void:
 	boost = minf(BOOST_MAX, boost + amount)
+	boost_collected.emit()
 
 
 func speed_kmh() -> float:

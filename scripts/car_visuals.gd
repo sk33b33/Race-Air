@@ -31,6 +31,9 @@ func _ready() -> void:
 	_build_boost_fx()
 	_build_trails()
 	_land_sparks = _make_sparks()
+	var audio := CarAudio.new()
+	audio.car = car
+	add_child(audio)
 	if not car.is_human:
 		_build_name_tag()
 

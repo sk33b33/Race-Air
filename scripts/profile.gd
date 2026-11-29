@@ -14,6 +14,8 @@ static var car_index := 0           ## CarRoster entry picked in the showroom
 static var paints := {}             ## roster id -> Color chosen in CAR SETUP
 static var racers := 4
 static var laps := 3
+static var music_volume := 0.8        ## 0..1
+static var sfx_volume := 0.9          ## 0..1
 static var touch_mode := "auto"      ## on-screen controls: auto (touchscreens) / on / off
 static var touch_layout := []         ## [{id, x, y}] screen fractions; empty = default
 static var _loaded := false
@@ -39,6 +41,8 @@ static func load_profile() -> void:
 	racers = clampi(cfg.get_value("race", "racers", racers), 3, 4)
 	laps = clampi(cfg.get_value("race", "laps", laps), 1, 9)
 	touch_mode = cfg.get_value("controls", "touch_mode", touch_mode)
+	music_volume = clampf(cfg.get_value("audio", "music", music_volume), 0.0, 1.0)
+	sfx_volume = clampf(cfg.get_value("audio", "sfx", sfx_volume), 0.0, 1.0)
 	touch_layout = cfg.get_value("controls", "touch_layout", touch_layout)
 	Graphics.high_quality = cfg.get_value("settings", "high_quality", Graphics.high_quality)
 
@@ -55,6 +59,8 @@ static func save_profile() -> void:
 	cfg.set_value("race", "racers", racers)
 	cfg.set_value("race", "laps", laps)
 	cfg.set_value("controls", "touch_mode", touch_mode)
+	cfg.set_value("audio", "music", music_volume)
+	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("controls", "touch_layout", touch_layout)
 	cfg.set_value("settings", "high_quality", Graphics.high_quality)
 	cfg.save(PATH)

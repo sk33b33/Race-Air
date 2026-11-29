@@ -22,6 +22,7 @@ var showroom: Showroom
 var garage: GarageUI
 var title: TitleScreen
 var touch: TouchControls
+var sound: Sound
 var _recorded := false
 var _spin_at_start := 0.0
 var _tunnel_test := {}
@@ -52,6 +53,8 @@ var _test_time := 0.0
 func _ready() -> void:
 	InputSetup.setup()
 	Profile.load_profile()
+	sound = Sound.new()
+	add_child(sound)
 	if "--low" in OS.get_cmdline_user_args():
 		Graphics.high_quality = false
 	world = WorldBuilder.new()
@@ -88,13 +91,23 @@ func _ready() -> void:
 	garage.customize_controls.connect(func(): touch.start_edit())
 	title = TitleScreen.new()
 	add_child(title)
-	title.entered.connect(_to_garage)
+	title.entered.connect(func():
+		Sound.ui("enter", -2.0)
+		_to_garage())
+	showroom.selected_changed.connect(func(_i: int):
+		if state == State.GARAGE:
+			Sound.ui("tick", -8.0))
+	showroom.locked.connect(func(_i: int):
+		if state == State.GARAGE:
+			Sound.ui("lock", -4.0))
 	var testing := false
 	for arg in OS.get_cmdline_user_args():
 		if arg in ["--autotest", "--mechtest"] or arg.begins_with("--shot="):
 			testing = true
 	if testing and not "--menu" in OS.get_cmdline_user_args():
 		title.visible = false
+	elif not testing:
+		sound.music("menu")
 
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--autotest":
@@ -186,6 +199,7 @@ func _to_garage() -> void:
 	touch.hide_controls()
 	camera.reduced_effects = not garage.effects_on
 	showroom.visible = true
+	sound.music("menu")
 	showroom.activate(camera, Profile.car_index)
 	garage.show_garage(Profile.car_index)
 
@@ -205,6 +219,7 @@ func _on_paint_picked(col: Color) -> void:
 
 
 func _on_race_requested() -> void:
+	Sound.ui("confirm")
 	Profile.car_index = showroom.selected
 	Profile.save_profile()
 	garage.visible = false
@@ -240,6 +255,7 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	if title != null:
 		title.visible = false
 	camera.fov = 74.0
+	sound.music("race")
 	if not (_autotest or _mechtest):
 		touch.show_for_race()
 		hud.set_touch_layout(touch.visible)
@@ -312,12 +328,14 @@ func _physics_process(dt: float) -> void:
 			if n != _last_count_shown and n >= 1 and n <= 3:
 				_last_count_shown = n
 				hud.set_center(str(n))
+				Sound.sfx("beep", null, -4.0)
 			if countdown <= 0.6:
 				state = State.RACING
 				for c in cars:
 					c.locked = false
 				hud.set_center("GO!", Hud.CYAN)
 				scenery.set_start_lights(0, true)
+				Sound.sfx("go", null, -2.0)
 		State.RACING, State.DONE:
 			race_time += dt
 			if race_time > 1.0 and state == State.RACING:
@@ -330,6 +348,7 @@ func _physics_process(dt: float) -> void:
 		var lap := int(floor(human.progress / track.count)) + 1
 		if lap != _human_lap and state == State.RACING and lap >= 2 and lap <= laps:
 			hud.flash("FINAL LAP" if lap == laps else "LAP %d" % lap)
+			Sound.sfx("final_lap" if lap == laps else "lap", null, -3.0)
 		_human_lap = lap
 		var wrong := human.linear_velocity.length() > 5.0 and human.linear_velocity.dot(track.fwd(human.track_index)) < -3.0 and human.grounded
 		hud.update_race(human, _sorted_cars(), cars.size(), lap, laps, race_time, wrong)
@@ -427,6 +446,7 @@ func _on_human_finished() -> void:
 	done_timer = 0.0
 	hud.paused_allowed = false
 	hud.set_center("FINISH!", Hud.PINK)
+	Sound.sfx("finish", null, -1.0)
 	# Autopilot your car through the cool-down.
 	human.controller = AIController.new(track, 0.0, 0.85)
 
@@ -464,6 +484,7 @@ func _run_tests(dt: float) -> void:
 			print("[autotest] t=%.0f  %s" % [race_time, " | ".join(parts)])
 		if state == State.DONE or _test_time > 300.0:
 			print("[autotest] RESULT finished_all=%s" % str(state == State.DONE))
+			print("[autotest] sounds played: ", sound.play_counts, "  music: ", sound._music_current)
 			for c in _sorted_cars():
 				print("[autotest]   %d. %s time=%s respawns=%d jumps=%d double=%d" % [c.place, c.display_name, Hud.format_time(c.finish_time), c.respawns, c.jumps_done, c.double_jumps_done])
 			get_tree().quit(0 if state == State.DONE else 1)
