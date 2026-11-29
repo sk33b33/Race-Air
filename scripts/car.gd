@@ -206,8 +206,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		_since_ground = 0.0
 	else:
 		_since_ground += dt
+	# Brief contact loss on tilted road (loop, corkscrew, banking) keeps the
+	# car "magnetised" for stick_time. Off upright road (e.g. the jump ramp)
+	# normal air physics start immediately, so air control responds at once.
+	var stuck_on := _since_ground < stick_time and jump_cooldown <= 0.0 and _last_ground_n.y < 0.8
 	var g_dir := Vector3.DOWN
-	if wheels_on > 0 or (_since_ground < stick_time and jump_cooldown <= 0.0):
+	if wheels_on > 0 or stuck_on:
 		g_dir = -_last_ground_n
 	v += g_dir * _gravity * dt
 
@@ -273,7 +277,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var tilt_target := turn_axis * (turn_ang / dt) + up.cross(ground_n) * align_rate
 		tilt_target -= ground_n * tilt_target.dot(ground_n)
 		av += (tilt_target - tilt) * minf(1.0, 30.0 * dt) * gfrac
-	elif wheels_on == 1 or (_since_ground < stick_time and jump_cooldown <= 0.0):
+	elif (wheels_on == 1 and _last_ground_n.y < 0.8) or stuck_on:
 		# Briefly lost contact (bump, twisting road): keep pulling toward the
 		# road and turn the chassis back onto it instead of free air control.
 		_prev_ground_n = _last_ground_n
@@ -328,6 +332,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 					v -= dir * along
 				v += dir * double_jump_speed
 				air_jump_available = false
+				_since_ground = stick_time  # a double jump always breaks free of the road
 				double_jumps_done += 1
 				jumped.emit(true)
 

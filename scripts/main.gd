@@ -228,15 +228,7 @@ func _physics_process(dt: float) -> void:
 
 
 
-var _dbg_t := 0
 func _update_progress(car: Car) -> void:
-	if "--debugcork" in OS.get_cmdline_user_args() and car == cars[0] and car.track_index > track.cork_range.y - 12 and car.track_index < track.cork_range.y + 40 and car.respawns < 1:
-		_dbg_t += 1
-		if _dbg_t % 6 == 0:
-			var b := car.global_transform.basis
-			print("[cork] idx=%d pos=%s v=%.1f wheels=%d up=%s road_up=%s contacts=%d" % [car.track_index, str(car.global_position.snapped(Vector3.ONE * 0.1)), car.linear_velocity.length(), car.wheels_on, str(b.y.snapped(Vector3.ONE * 0.01)), str(track.up_at(car.track_index).snapped(Vector3.ONE * 0.01)), car.get_contact_count()])
-	if "--debugair" in OS.get_cmdline_user_args() and car.wheels_on == 0 and car.track_index > track.cork_range.x and car.track_index < track.cork_range.y + 45:
-		print("[air] %s idx=%d pos=%s v=%s up=%s road_up=%s contacts=%d" % [car.display_name, car.track_index, str(car.global_position.snapped(Vector3.ONE * 0.1)), str(car.linear_velocity.snapped(Vector3.ONE * 0.1)), str(car.global_transform.basis.y.snapped(Vector3.ONE * 0.01)), str(track.up_at(car.track_index).snapped(Vector3.ONE * 0.01)), car.get_contact_count()])
 	var n := track.count
 	var idx := track.nearest_index(car.global_position, car.track_index)
 	var d := idx - car.track_index
