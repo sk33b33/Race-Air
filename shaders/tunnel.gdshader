@@ -9,7 +9,7 @@ group_uniforms look;
 uniform vec3 glass_color : source_color = vec3(0.04, 0.05, 0.1);
 uniform vec3 ring_color : source_color = vec3(0.1, 0.9, 1.0);
 uniform vec3 lane_color : source_color = vec3(1.0, 0.3, 0.8);
-uniform float glass_opacity : hint_range(0.0, 1.0) = 0.28;
+uniform float glass_opacity : hint_range(0.0, 1.0) = 0.16;
 uniform float road_opacity : hint_range(0.0, 1.0) = 0.62;
 uniform float pulse_speed = 55.0;
 group_uniforms;
@@ -29,7 +29,8 @@ void fragment() {
 	float y = UV.y;
 	float around = abs(u - 0.5);                              // 0 bottom .. 0.5 top
 	float road = 1.0 - smoothstep(0.17, 0.2, around);        // the driving band
-	float ring = 1.0 - smoothstep(0.0, 0.25, abs(fract(y / 6.0) - 0.5) * 6.0 - 2.75);
+	// Distance from the middle of each 6 m section: rings sit at the ends (~3 m).
+	float ring = smoothstep(2.8, 2.95, abs(fract(y / 6.0) - 0.5) * 6.0);
 	float pulse = smoothstep(0.85, 1.0, fract((y - TIME * pulse_speed) / 60.0));
 	float lane = 1.0 - smoothstep(0.0, 0.0045, abs(fract(u * 8.0 + 0.5) - 0.5));
 	float centre_dash = (1.0 - smoothstep(0.002, 0.004, around)) * step(0.5, fract(y / 9.0));
@@ -38,9 +39,9 @@ void fragment() {
 	ALBEDO = glass_color * (1.0 + road * 0.3);
 	METALLIC = 0.4;
 	ROUGHNESS = 0.12;
-	EMISSION = ring_color * ring * (1.2 + pulse * 3.5)
-			+ lane_color * lane * (1.0 - road) * 1.4
+	EMISSION = ring_color * ring * (0.9 + pulse * 2.5)
+			+ lane_color * lane * (1.0 - road) * 1.2
 			+ vec3(0.9) * centre_dash * 0.7
-			+ ring_color * hex * (1.0 - road) * 0.25;
-	ALPHA = clamp(mix(glass_opacity, road_opacity, road) + lines * 0.8 + hex * 0.1, 0.0, 1.0);
+			+ ring_color * hex * (1.0 - road) * 0.08;
+	ALPHA = clamp(mix(glass_opacity, road_opacity, road) + lines * 0.7 + hex * 0.06, 0.0, 1.0);
 }
