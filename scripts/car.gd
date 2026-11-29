@@ -13,7 +13,7 @@ extends RigidBody3D
 ## Controllers (player or AI) only write the in_* intent fields below.
 
 signal jumped(is_double: bool)
-signal landed
+signal landed(air_time: float)  ## emitted on touchdown after real airtime
 
 # --- Suspension -------------------------------------------------------------
 @export var suspension_rest := 0.5
@@ -87,10 +87,8 @@ var finish_time := -1.0
 var place := 1
 var respawns := 0
 
-var _wheel_dist := [0.9, 0.9, 0.9, 0.9]
-var _wheel_nodes: Array[Node3D] = []
-var _flame: MeshInstance3D
-var _flame_mat: StandardMaterial3D
+var wheel_dist := [0.9, 0.9, 0.9, 0.9]  ## per-wheel ray hit distance (read by visuals)
+var visuals: CarVisuals
 var _pending_reset = null
 var _was_grounded := false
 
@@ -118,87 +116,9 @@ func _build_body() -> void:
 	shape.shape = box
 	shape.position = Vector3(0, 0.1, 0)
 	add_child(shape)
-
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = body_color
-	paint.metallic = 0.6
-	paint.roughness = 0.3
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.04, 0.05, 0.08)
-	dark.metallic = 0.8
-	dark.roughness = 0.2
-	var glow := StandardMaterial3D.new()
-	glow.albedo_color = body_color
-	glow.emission_enabled = true
-	glow.emission = body_color
-	glow.emission_energy_multiplier = 3.0
-
-	_add_box(Vector3(1.9, 0.45, 3.9), Vector3(0, 0.08, 0), paint)          # chassis
-	_add_box(Vector3(1.4, 0.42, 1.7), Vector3(0, 0.5, 0.35), dark)          # canopy
-	_add_box(Vector3(1.7, 0.22, 0.9), Vector3(0, 0.06, -1.85), paint, -8.0) # nose wedge
-	_add_box(Vector3(2.1, 0.08, 0.5), Vector3(0, 0.72, 1.75), dark)        # rear wing
-	_add_box(Vector3(0.1, 0.4, 0.4), Vector3(-0.9, 0.5, 1.75), dark)
-	_add_box(Vector3(0.1, 0.4, 0.4), Vector3(0.9, 0.5, 1.75), dark)
-	_add_box(Vector3(0.25, 0.47, 3.92), Vector3(0, 0.08, 0), glow)         # centre stripe
-	_add_box(Vector3(1.95, 0.06, 0.08), Vector3(0, 0.12, 1.96), glow)      # tail light bar
-
-	var tire := StandardMaterial3D.new()
-	tire.albedo_color = Color(0.03, 0.03, 0.04)
-	tire.roughness = 0.9
-	for i in 4:
-		var w := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = wheel_radius
-		cyl.bottom_radius = wheel_radius
-		cyl.height = 0.34
-		cyl.radial_segments = 16
-		cyl.material = tire
-		w.mesh = cyl
-		w.rotation_degrees = Vector3(0, 0, 90)
-		w.position = WHEEL_MOUNTS[i] + Vector3(0, -suspension_rest, 0)
-		add_child(w)
-		_wheel_nodes.append(w)
-
-	_flame = MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 0.22
-	cone.height = 1.1
-	_flame_mat = StandardMaterial3D.new()
-	_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flame_mat.albedo_color = Color(1.0, 0.55, 0.15)
-	_flame_mat.emission_enabled = true
-	_flame_mat.emission = Color(1.0, 0.45, 0.1)
-	_flame_mat.emission_energy_multiplier = 6.0
-	cone.material = _flame_mat
-	_flame.mesh = cone
-	_flame.rotation_degrees = Vector3(90, 0, 0)  # tip points backwards (+Z)
-	_flame.position = Vector3(0, 0.15, 2.5)
-	_flame.visible = false
-	add_child(_flame)
-
-	if not is_human:
-		var label := Label3D.new()
-		label.text = display_name
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.position = Vector3(0, 1.9, 0)
-		label.font_size = 64
-		label.pixel_size = 0.01
-		label.modulate = body_color
-		label.outline_size = 12
-		label.no_depth_test = false
-		add_child(label)
-
-
-func _add_box(size: Vector3, pos: Vector3, mat: Material, pitch_deg := 0.0) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	bm.material = mat
-	mi.mesh = bm
-	mi.position = pos
-	mi.rotation_degrees.x = pitch_deg
-	add_child(mi)
+	visuals = CarVisuals.new()
+	visuals.car = self
+	add_child(visuals)
 
 
 func _physics_process(delta: float) -> void:
@@ -248,10 +168,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var q := PhysicsRayQueryParameters3D.create(mount, mount - up * ray_len, 1, [get_rid()])
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
-			_wheel_dist[i] = ray_len
+			wheel_dist[i] = ray_len
 			continue
 		var dist := mount.distance_to(hit.position)
-		_wheel_dist[i] = dist
+		wheel_dist[i] = dist
 		wheels_on += 1
 		ground_n += hit.normal
 		var pv := v + av.cross(mount - com)
@@ -268,9 +188,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var fwd_g := (fwd - ground_n * fwd.dot(ground_n)).normalized()
 		var right_g := fwd_g.cross(ground_n)
 		var fwd_speed := v.dot(fwd_g)
+		if not _was_grounded and air_time > 0.25:
+			landed.emit(air_time)
 		air_time = 0.0
-		if not _was_grounded:
-			landed.emit()
 
 		# Lateral grip (central force: no roll torque, steering owns yaw).
 		var grip := drift_grip_rate if (in_drift and not locked) else grip_rate
@@ -377,14 +297,3 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 	state.linear_velocity = v
 	state.angular_velocity = av
-
-
-func _process(delta: float) -> void:
-	for i in 4:
-		var w := _wheel_nodes[i]
-		var target_y: float = WHEEL_MOUNTS[i].y - (_wheel_dist[i] - wheel_radius)
-		w.position.y = lerpf(w.position.y, target_y, minf(1.0, 25.0 * delta))
-	_flame.visible = boosting
-	if boosting:
-		var s := randf_range(0.8, 1.25)
-		_flame.scale = Vector3(1.0, s, 1.0)

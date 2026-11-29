@@ -5,6 +5,9 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 ## Conventions
 - Scenes are built in code from `scenes/main.tscn` → `scripts/main.gd`. Keep it that way unless a `.tscn` clearly helps.
 - Controllers (player/AI) only write the car's `in_*` intent fields. `car.gd` owns all physics.
+- Visuals only read state: `car_visuals.gd` (car), `world_builder.gd` (environment), `screen_fx.gd`. Never put physics in them.
+- Expensive rendering features must respect `Graphics.high_quality` (Low tier must stay playable on weak GPUs).
+- Shaders: expose tunables as `uniform`s with `group_uniforms` and hints; comment non-obvious maths.
 - The race manager (`main.gd`) owns progress, places and respawns. The HUD (`hud.gd`) only displays state.
 - Tuning lives in `@export` vars, not scattered magic numbers.
 - Physics runs at 120 Hz. Car forces and velocity changes happen in `Car._integrate_forces`.

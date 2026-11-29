@@ -11,6 +11,15 @@ var reduced_effects := false
 var _dir := Vector3.FORWARD
 var _smooth_y := 0.0
 var _orbit := 0.0
+var _trauma := 0.0
+var _shake_t := 0.0
+
+
+## Adds camera shake (0..1). Shake strength is trauma squared, so small
+## bumps stay subtle and big landings punch. Disabled by reduced_effects.
+func shake(amount: float) -> void:
+	if not reduced_effects:
+		_trauma = clampf(_trauma + amount, 0.0, 1.0)
 
 
 func _ready() -> void:
@@ -54,6 +63,15 @@ func _process(delta: float) -> void:
 	var eye := Vector3(pos.x, _smooth_y, pos.z) - _dir * dist + Vector3.UP * 2.7
 	global_position = eye
 	look_at(Vector3(pos.x, _smooth_y, pos.z) + _dir * 6.0 + Vector3.UP * 0.9, Vector3.UP)
+	# Boost adds a faint constant rumble on top of event shake.
+	var rumble := 0.04 if target.boosting and not reduced_effects else 0.0
+	_trauma = maxf(0.0, _trauma - delta * 1.6)
+	var amp := _trauma * _trauma + rumble
+	if amp > 0.0:
+		_shake_t += delta * 30.0
+		var n := Vector3(sin(_shake_t * 1.3), sin(_shake_t * 1.7 + 1.0), sin(_shake_t * 2.1 + 2.0))
+		global_position += global_transform.basis * (Vector3(n.x, n.y, 0.0) * 0.35 * amp)
+		rotate_object_local(Vector3.FORWARD, n.z * 0.03 * amp)
 
 	var target_fov := 74.0
 	if not reduced_effects:

@@ -7,6 +7,10 @@ extends Node3D
 
 const WIDTH := 18.0
 const WALL_HEIGHT := 3.0
+const SLAB_DEPTH := 1.4      ## visual thickness of the road deck
+const PYLON_EVERY := 26      ## samples between support pylons
+const FLOOR_Y := -40.0
+const RING_FRACTIONS := [0.16, 0.36, 0.64, 0.8, 0.94]
 const SPACING := 2.0
 const LAYER_TRACK := 1
 
@@ -37,6 +41,9 @@ func build() -> void:
 	_sample_spline()
 	_find_gap()
 	_build_road_and_walls()
+	_build_rails()
+	_build_pylons()
+	_build_rings()
 	_build_markers()
 	_build_boost_pads()
 	_build_start_arch()
@@ -195,7 +202,10 @@ func _build_road_and_walls() -> void:
 	road.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var wall := SurfaceTool.new()
 	wall.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var under := SurfaceTool.new()
+	under.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var faces := PackedVector3Array()
+	var no_collide := PackedVector3Array()
 	var half := WIDTH * 0.5
 	var dist := 0.0
 	for i in count:
@@ -216,6 +226,12 @@ func _build_road_and_walls() -> void:
 		var hj := ups[j] * WALL_HEIGHT
 		_quad(wall, faces, li, lj, lj + hj, li + hi, rights[i], rights[j], Vector2(v0, 0), Vector2(v1, 0), Vector2(v1, 1), Vector2(v0, 1))
 		_quad(wall, faces, ri, ri + hi, rj + hj, rj, -rights[i], -rights[j], Vector2(v0, 0), Vector2(v0, 1), Vector2(v1, 1), Vector2(v1, 0))
+		# Deck underside: outer skirts and the bottom face (visual only).
+		var di := -ups[i] * SLAB_DEPTH
+		var dj := -ups[j] * SLAB_DEPTH
+		_quad(under, no_collide, li, li + di, lj + dj, lj, -rights[i], -rights[j], Vector2(0, v0), Vector2(0.08, v0), Vector2(0.08, v1), Vector2(0, v1))
+		_quad(under, no_collide, ri, rj, rj + dj, ri + di, rights[i], rights[j], Vector2(1, v0), Vector2(1, v1), Vector2(0.92, v1), Vector2(0.92, v0))
+		_quad(under, no_collide, li + di, ri + di, rj + dj, lj + dj, -ups[i], -ups[j], Vector2(0.08, v0), Vector2(0.92, v0), Vector2(0.92, v1), Vector2(0.08, v1))
 		dist += seg
 	# Front face of the landing so short jumps hit a wall instead of slipping under.
 	var g := gap_end
@@ -232,6 +248,12 @@ func _build_road_and_walls() -> void:
 	road_mesh.mesh = road.commit()
 	road_mesh.material_override = road_mat
 	add_child(road_mesh)
+	var under_mesh := MeshInstance3D.new()
+	under_mesh.mesh = under.commit()
+	var under_mat := ShaderMaterial.new()
+	under_mat.shader = load("res://shaders/track_under.gdshader")
+	under_mesh.material_override = under_mat
+	add_child(under_mesh)
 	var wall_mesh := MeshInstance3D.new()
 	wall_mesh.mesh = wall.commit()
 	wall_mesh.material_override = wall_mat
@@ -288,9 +310,9 @@ func _build_markers() -> void:
 	var amber := Color(1.0, 0.55, 0.05)
 	# Chevrons on the ramp run-up warn about the jump.
 	for k in range(4, 40, 6):
-		_strip(gap_start - k, 0.9, WIDTH * 0.8, amber, 0.0, 3.0)
-	_strip(gap_start, 1.2, WIDTH, Color(1.0, 0.2, 0.1), 0.0, 6.0)
-	_strip(gap_end, 1.2, WIDTH, amber, 0.0, 6.0)
+		_strip(gap_start - k, 0.9, WIDTH * 0.8, amber, 0.0, 1.4)
+	_strip(gap_start, 1.2, WIDTH, Color(1.0, 0.2, 0.1), 0.0, 3.0)
+	_strip(gap_end, 1.2, WIDTH, amber, 0.0, 3.0)
 	# Glowing posts at the lip so the gap reads from distance.
 	for side in [-1.0, 1.0]:
 		for gi in [gap_start, gap_end]:
@@ -360,3 +382,106 @@ func _build_start_arch() -> void:
 	sign_label.modulate = Color(1, 1, 1)
 	sign_label.transform = Transform3D(Basis.looking_at(fwd(i), Vector3.UP), point(i) + Vector3.UP * 9.0 - fwd(i) * 0.55)
 	add_child(sign_label)
+
+
+# ------------------------------------------------------------- set dressing --
+
+## Glowing tube rails along the top of both barriers.
+func _build_rails() -> void:
+	var sides := [[-1.0, Color(0.1, 0.9, 1.0)], [1.0, Color(1.0, 0.3, 0.8)]]
+	var shader := load("res://shaders/rail.gdshader")
+	for sd in sides:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var radius := 0.16
+		var segs := 6
+		for i in count:
+			var j := (i + 1) % count
+			if is_gap(i) and i != gap_end:
+				continue
+			var ci: Vector3 = points[i] + rights[i] * (WIDTH * 0.5) * sd[0] + ups[i] * WALL_HEIGHT
+			var cj: Vector3 = points[j] + rights[j] * (WIDTH * 0.5) * sd[0] + ups[j] * WALL_HEIGHT
+			for k in segs:
+				var a0 := TAU * k / segs
+				var a1 := TAU * (k + 1) / segs
+				var ni0 := rights[i] * cos(a0) + ups[i] * sin(a0)
+				var ni1 := rights[i] * cos(a1) + ups[i] * sin(a1)
+				var nj0 := rights[j] * cos(a0) + ups[j] * sin(a0)
+				var nj1 := rights[j] * cos(a1) + ups[j] * sin(a1)
+				for vn in [[ci, ni0], [cj, nj0], [cj, nj1], [ci, ni0], [cj, nj1], [ci, ni1]]:
+					st.set_normal(vn[1])
+					st.add_vertex(vn[0] + vn[1] * radius)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("color", sd[1])
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+
+
+## Support pylons from the deck down to the city floor (MultiMesh).
+func _build_pylons() -> void:
+	var cols := []
+	for i in range(0, count, PYLON_EVERY):
+		if is_gap(i):
+			continue
+		cols.append(i)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.6
+	cyl.bottom_radius = 2.4
+	cyl.height = 1.0
+	cyl.radial_segments = 10
+	mm.mesh = cyl
+	mm.instance_count = cols.size()
+	var heads := MultiMesh.new()
+	heads.transform_format = MultiMesh.TRANSFORM_3D
+	var head_mesh := BoxMesh.new()
+	head_mesh.size = Vector3(WIDTH * 0.75, 1.0, 3.0)
+	heads.mesh = head_mesh
+	heads.instance_count = cols.size()
+	for n in cols.size():
+		var i: int = cols[n]
+		var top := points[i] - ups[i] * SLAB_DEPTH
+		var h := top.y - FLOOR_Y
+		mm.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1, h, 1)), Vector3(top.x, FLOOR_Y + h * 0.5, top.z)))
+		var flat := Vector3(fwds[i].x, 0.0, fwds[i].z).normalized()
+		heads.set_instance_transform(n, Transform3D(Basis.looking_at(flat, Vector3.UP), top - Vector3.UP * 0.5))
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/pylon.gdshader")
+	for m in [mm, heads]:
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = m
+		mmi.material_override = mat
+		add_child(mmi)
+
+
+## Holographic rings the track threads through.
+func _build_rings() -> void:
+	var shader := load("res://shaders/holo_ring.gdshader")
+	var colors := [Color(0.1, 0.9, 1.0), Color(1.0, 0.3, 0.8)]
+	for n in RING_FRACTIONS.size():
+		var i := int(RING_FRACTIONS[n] * count)
+		if is_gap(i) or distance_to_gap(i) < 60.0:
+			continue
+		for layer in 2:
+			var tm := TorusMesh.new()
+			tm.inner_radius = 13.2 + layer * 1.6
+			tm.outer_radius = 13.8 + layer * 1.6 - layer * 0.35
+			tm.rings = 64
+			tm.ring_segments = 6
+			var mat := ShaderMaterial.new()
+			mat.shader = shader
+			mat.set_shader_parameter("color", colors[n % 2])
+			mat.set_shader_parameter("energy", 2.2 if layer == 0 else 0.9)
+			tm.material = mat
+			var mi := MeshInstance3D.new()
+			mi.mesh = tm
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# Torus axis is local Y: rotate it to point along the track.
+			var b := Basis.looking_at(fwd(i), Vector3.UP) * Basis(Vector3.RIGHT, PI * 0.5)
+			mi.transform = Transform3D(b, point(i) + up_at(i) * 3.0)
+			add_child(mi)

@@ -6,6 +6,8 @@ extends CanvasLayer
 signal start_requested(players: int, laps: int)
 signal restart_requested
 signal menu_requested
+signal graphics_changed(high: bool)
+signal effects_changed(enabled: bool)
 
 const CYAN := Color(0.1, 0.9, 1.0)
 const PINK := Color(1.0, 0.3, 0.8)
@@ -144,6 +146,23 @@ func _build_menu() -> void:
 	lrow.add_child(_laps_label)
 	lrow.add_child(plus)
 	v.add_child(lrow)
+
+	var grow := HBoxContainer.new()
+	grow.alignment = BoxContainer.ALIGNMENT_CENTER
+	grow.add_theme_constant_override("separation", 12)
+	var gfx := _button("GRAPHICS: HIGH")
+	gfx.pressed.connect(func():
+		Graphics.high_quality = not Graphics.high_quality
+		gfx.text = "GRAPHICS: HIGH" if Graphics.high_quality else "GRAPHICS: LOW"
+		graphics_changed.emit(Graphics.high_quality))
+	var fx := _button("CAMERA FX: ON")
+	fx.pressed.connect(func():
+		var on := fx.text.ends_with("OFF")
+		fx.text = "CAMERA FX: ON" if on else "CAMERA FX: OFF"
+		effects_changed.emit(on))
+	grow.add_child(gfx)
+	grow.add_child(fx)
+	v.add_child(grow)
 
 	_start_btn = _button("START RACE")
 	_start_btn.custom_minimum_size = Vector2(360, 64)

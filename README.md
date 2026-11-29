@@ -4,6 +4,19 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
 
 **Car moves:** drive, boost, jump, double jump and air roll. There is also a drift.
 
+![Race Air](docs/screenshot.png)
+
+## Graphics
+- **Renderer:** Forward+ with ACES tonemapping, bloom, screen-space reflections on the glossy road, SSAO, volumetric fog and soft moonlight shadows.
+- **Cars:** a smooth lofted hull with metallic clear-coat paint and glowing livery, a glass canopy, a wing and side pods. Wheels spin and steer, and have glowing rims. Each car has underglow and headlights.
+- **Car effects:** boost exhaust particles and light, light trails at speed, shock rings on jump and double jump, and sparks on hard landings.
+- **Track:** a road deck with panel detail, lane dashes and edge lights that pulse forward. Hex-pattern energy-glass barriers with neon tube rails, support pylons, holographic rings, and a lit underside you see when jumping the gap.
+- **World:** a procedural night sky with stars, nebula and a ringed planet. Below the track is a city skyline with randomly lit windows, blinking roof beacons and holo billboards, over a pulsing grid floor.
+- **Feel:** camera shake on jumps and landings, FOV kick and speed lines when going fast, and a boost glow at the screen edges.
+- **Menu toggles:**
+  - **GRAPHICS: HIGH/LOW**: Low turns off SSR, SSAO, volumetric fog and shadows, and cuts particle counts.
+  - **CAMERA FX: ON/OFF**: turns off shake, speed lines and FOV kick, if they make you motion-sick.
+
 ## Run it
 1. Install [Godot 4.5](https://godotengine.org/download) (the standard build; you don't need .NET).
 2. Open Godot, click **Import**, and select `project.godot` in this folder.
@@ -42,6 +55,11 @@ project.godot          Godot project (120 Hz physics, physics interpolation on)
 scenes/main.tscn       Entry scene (everything else is built in code)
 scripts/main.gd        Race manager: menu → countdown → race → results, progress, places, respawn
 scripts/car.gd         Arcade car physics: raycast suspension, drive, grip, boost, jump/double jump, air control
+scripts/car_visuals.gd Car model, wheels, lights, boost particles, trails, jump/landing FX (visual only)
+scripts/light_trail.gd Light-trail ribbons
+scripts/world_builder.gd  Environment/post-processing, sky, skyline city, billboards, quality switch
+scripts/screen_fx.gd   Speed lines / boost tint / vignette overlay
+scripts/graphics.gd    Graphics quality setting
 scripts/track.gd       Circuit generated from a spline: road, walls, ramp gap, boost pads, start arch
 scripts/ai_controller.gd       AI driver (racing line, braking for bends, boost, air levelling)
 scripts/player_controller.gd   Reads player input into the car
@@ -49,7 +67,7 @@ scripts/input_setup.gd         Keyboard + gamepad bindings
 scripts/chase_camera.gd        Chase camera
 scripts/hud.gd                 Menu, HUD, pause and results UI
 scripts/boost_pad.gd           Boost refill pads
-shaders/                       Road, walls, boost pads, start line, floor grid
+shaders/               Road, barriers, rails, car paint, sky, towers, pylons, holograms, screen FX
 ```
 
 ## Tuning
@@ -61,4 +79,4 @@ These run headless (no window):
 godot --headless --path . -- --mechtest   # verifies jump, double jump, air roll and boost; exit code 0 = pass
 godot --headless --path . -- --autotest   # full 4-AI, 3-lap race; prints standings and exits 0 if everyone finishes
 ```
-Screenshot helper (needs a display): `godot --path . -- --shot=out.png --shot-time=10`
+Screenshot helper (needs a display): `godot --path . -- --shot=out.png --shot-time=10` (add `--low` for Low graphics)

@@ -1,0 +1,41 @@
+shader_type canvas_item;
+// Screen-space speed lines streaming from the centre, a warm boost tint at
+// the edges and a soft vignette. Purely additive/darkening overlay.
+
+group_uniforms effect;
+uniform float amount : hint_range(0.0, 1.0) = 0.0;   // speed lines strength
+uniform float boost : hint_range(0.0, 1.0) = 0.0;    // boost edge glow
+uniform float vignette : hint_range(0.0, 1.0) = 0.35;
+uniform vec3 line_color : source_color = vec3(0.75, 0.9, 1.0);
+uniform vec3 boost_color : source_color = vec3(1.0, 0.45, 0.15);
+group_uniforms;
+
+float hash11(float p) {
+	p = fract(p * 0.1031);
+	p *= p + 33.33;
+	p *= p + p;
+	return fract(p);
+}
+
+void fragment() {
+	vec2 aspect = vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.0);
+	vec2 p = (UV - vec2(0.5, 0.45)) * aspect;
+	float r = length(p);
+	float ang = atan(p.y, p.x);
+	// 140 angular slots; each slot holds one streak at a random speed.
+	float slot = floor((ang / 6.28318 + 0.5) * 220.0);
+	float in_slot = fract((ang / 6.28318 + 0.5) * 220.0);
+	float rnd = hash11(slot);
+	float along = fract(r * 1.4 - TIME * (1.6 + rnd * 2.0) + rnd * 10.0);
+	float thin = 1.0 - smoothstep(0.08, 0.2, abs(in_slot - 0.5));
+	float streak = step(0.72, rnd) * thin * smoothstep(0.82, 1.0, along) * smoothstep(0.32, 0.7, r);
+	float lines = streak * amount * 0.22;
+	float edge = smoothstep(0.35, 0.95, r);
+	vec3 add = line_color * lines + boost_color * boost * edge * 0.35;
+	float dark = vignette * smoothstep(0.45, 1.05, r);
+	// Mix blending gives out = rgb * a + screen * (1 - a). Choosing
+	// rgb = add / a yields out = add + screen * (1 - a): the vignette darkens
+	// by `dark` and the streaks/boost glow are added on top.
+	float a = clamp(dark + length(add) * 0.6, 0.0, 1.0);
+	COLOR = vec4(add / max(a, 0.001), a);
+}

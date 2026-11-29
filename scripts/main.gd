@@ -7,6 +7,7 @@ extends Node3D
 ##   --autotest   all-AI race, prints results and quits (headless friendly)
 ##   --mechtest   scripted check of jump / double jump / air roll / boost
 ##   --shot=PATH  saves a screenshot a few seconds into the race, then quits
+##   --low        start with LOW graphics quality
 
 enum State { MENU, COUNTDOWN, RACING, DONE }
 
@@ -15,6 +16,8 @@ const AI_NAMES := ["VOLT", "NOVA", "RIFT", "BLAZE"]
 const FINISH_GRACE := 25.0  ## seconds the race keeps going for AIs after you finish
 
 var track: Track
+var world: WorldBuilder
+var screen_fx: ScreenFx
 var camera: ChaseCamera
 var hud: Hud
 var cars: Array[Car] = []
@@ -37,7 +40,11 @@ var _test_time := 0.0
 
 func _ready() -> void:
 	InputSetup.setup()
-	_build_environment()
+	if "--low" in OS.get_cmdline_user_args():
+		Graphics.high_quality = false
+	world = WorldBuilder.new()
+	add_child(world)
+	world.build()
 	track = Track.new()
 	add_child(track)
 	track.build()
@@ -49,6 +56,11 @@ func _ready() -> void:
 	hud.start_requested.connect(_on_start_requested)
 	hud.restart_requested.connect(func(): start_match(num_players, laps))
 	hud.menu_requested.connect(_to_menu)
+	hud.graphics_changed.connect(_on_graphics_changed)
+	hud.effects_changed.connect(func(on: bool): camera.reduced_effects = not on)
+	screen_fx = ScreenFx.new()
+	screen_fx.camera = camera
+	add_child(screen_fx)
 
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--autotest":
@@ -72,6 +84,10 @@ func _ready() -> void:
 				shot_laps = int(arg.substr(7))
 		start_match(4, shot_laps)
 		human.controller = AIController.new(track, 0.0, 1.0)
+
+
+func _on_graphics_changed(_high: bool) -> void:
+	world.apply_quality()
 
 
 func _on_start_requested(p: int, l: int) -> void:
@@ -118,6 +134,8 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 		if is_player:
 			car.controller = PlayerController.new()
 			human = car
+			car.landed.connect(func(air: float): camera.shake(clampf(air * 0.35, 0.1, 0.8)))
+			car.jumped.connect(func(is_double: bool): camera.shake(0.25 if is_double else 0.1))
 		else:
 			var skill: float = [1.0, 0.97, 0.94][k % 3]
 			car.controller = AIController.new(track, lane_offsets[k] * 0.5, skill)
@@ -276,88 +294,6 @@ func _apply_catch_up() -> void:
 		if c.controller is AIController and c != human:
 			var gap_m := (c.progress - human.progress) * Track.SPACING
 			c.controller.pace_mult = clampf(1.0 - gap_m / 1500.0, 0.88, 1.06)
-
-
-# ------------------------------------------------------------- environment --
-
-func _build_environment() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.02, 0.01, 0.08)
-	sm.sky_horizon_color = Color(0.16, 0.04, 0.24)
-	sm.ground_horizon_color = Color(0.1, 0.02, 0.16)
-	sm.ground_bottom_color = Color(0.01, 0.0, 0.03)
-	sm.sun_angle_max = 10.0
-	sky.sky_material = sm
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.35, 0.4, 0.6)
-	env.ambient_light_energy = 0.6
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
-	env.glow_intensity = 0.9
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 1.1
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.1, 0.03, 0.16)
-	env.fog_density = 0.0008
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, 35, 0)
-	sun.light_color = Color(0.75, 0.8, 1.0)
-	sun.light_energy = 0.9
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 160.0
-	add_child(sun)
-
-	var floor_mi := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(4000, 4000)
-	var fm := ShaderMaterial.new()
-	fm.shader = load("res://shaders/grid_floor.gdshader")
-	pm.material = fm
-	floor_mi.mesh = pm
-	floor_mi.position = Vector3(85, -40, -50)
-	add_child(floor_mi)
-
-	# Distant towers for scale and speed reference (original greybox shapes).
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var tower_mat := StandardMaterial3D.new()
-	tower_mat.albedo_color = Color(0.05, 0.05, 0.1)
-	var cap_mats := [CAR_COLORS[0], CAR_COLORS[1], CAR_COLORS[2]]
-	for i in 70:
-		var ang := rng.randf() * TAU
-		var r := rng.randf_range(330.0, 900.0)
-		var h := rng.randf_range(40.0, 260.0)
-		var w := rng.randf_range(14.0, 40.0)
-		var t := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(w, h, w)
-		bm.material = tower_mat
-		t.mesh = bm
-		t.position = Vector3(85 + cos(ang) * r, -40 + h * 0.5, -50 + sin(ang) * r)
-		t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(t)
-		var cap := MeshInstance3D.new()
-		var cm := BoxMesh.new()
-		cm.size = Vector3(w + 0.5, 1.5, w + 0.5)
-		var em := StandardMaterial3D.new()
-		var col: Color = cap_mats[i % 3]
-		em.albedo_color = col
-		em.emission_enabled = true
-		em.emission = col
-		em.emission_energy_multiplier = 2.5
-		cm.material = em
-		cap.mesh = cm
-		cap.position = t.position + Vector3(0, h * 0.5, 0)
-		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(cap)
 
 
 # ------------------------------------------------------------------- tests --
