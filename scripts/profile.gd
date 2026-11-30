@@ -22,6 +22,7 @@ static var camera_fx := true          ## shake, speed lines, FOV kick
 static var sfx_volume := 0.9          ## 0..1
 static var touch_mode := "auto"      ## on-screen controls: auto (touchscreens) / on / off
 static var touch_layout := []         ## [{id, x, y}] screen fractions; empty = default
+static var key_bindings := {}         ## action -> {k0, k1, p} rebinds (see InputSetup); empty = defaults
 static var _loaded := false
 
 
@@ -48,6 +49,7 @@ static func load_profile() -> void:
 	music_volume = clampf(cfg.get_value("audio", "music", music_volume), 0.0, 1.0)
 	sfx_volume = clampf(cfg.get_value("audio", "sfx", sfx_volume), 0.0, 1.0)
 	touch_layout = cfg.get_value("controls", "touch_layout", touch_layout)
+	key_bindings = cfg.get_value("controls", "key_bindings", key_bindings)
 	if cfg.has_section_key("settings", "graphics"):
 		Graphics.from_dict(cfg.get_value("settings", "graphics"))
 	elif cfg.has_section_key("settings", "high_quality"):
@@ -74,6 +76,7 @@ static func save_profile() -> void:
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("controls", "touch_layout", touch_layout)
+	cfg.set_value("controls", "key_bindings", key_bindings)
 	cfg.set_value("settings", "graphics", Graphics.to_dict())
 	cfg.set_value("camera", "distance", cam_distance)
 	cfg.set_value("camera", "height", cam_height)

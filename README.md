@@ -109,6 +109,15 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 | Reset to track | R | Y | R (add in editor) |
 | Pause | Esc | Start | II |
 
+These are the defaults. Keyboard and gamepad buttons can be changed: see below.
+
+### Rebinding keys and gamepad buttons (PC)
+Open ☰ → **Controls** → **CUSTOMIZE KEYS & GAMEPAD**. Every action has three slots: **KEY**, **ALT KEY** and **GAMEPAD**.
+- Click a slot, then press the new key or mouse button (key slots), or the gamepad button, trigger or stick direction (gamepad slot).
+- **Esc** cancels and **Backspace** / **Delete** clears the slot. When rebinding Pause, Esc is bound instead.
+- A warning appears under an action if its input is also used by another action. Drive/brake and the air nose up/down keys share keys on purpose and don't warn.
+- **RESET ALL** restores the defaults. Bindings are saved in your profile, and the button guide in the menu shows your current keys.
+
 ### Touch controls and the controls editor
 On touchscreens the game shows:
 - a joystick in the bottom-left corner,
@@ -147,7 +156,8 @@ scripts/scenery.gd     Track-side dressing and city life (lamps, boards, tunnels
 scripts/track.gd       Circuit generated from a spline: road, walls, ramp gap, boost pads, start arch
 scripts/ai_controller.gd       AI driver (racing line, braking for bends, boost, air levelling)
 scripts/player_controller.gd   Reads player input into the car
-scripts/input_setup.gd         Keyboard + gamepad bindings
+scripts/input_setup.gd         Keyboard + gamepad bindings, rebinding and their save format
+scripts/ui/binding_editor.gd   Keys & gamepad rebinding screen
 scripts/chase_camera.gd        Chase camera
 scripts/hud.gd                 Menu, HUD, pause and results UI
 scripts/boost_pad.gd           Boost refill pads

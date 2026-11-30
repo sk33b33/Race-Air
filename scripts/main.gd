@@ -22,6 +22,7 @@ var showroom: Showroom
 var garage: GarageUI
 var title: TitleScreen
 var touch: TouchControls
+var bindings: BindingEditor
 var sound: Sound
 var _recorded := false
 var _spin_at_start := 0.0
@@ -55,6 +56,7 @@ var _test_time := 0.0
 func _ready() -> void:
 	InputSetup.setup()
 	Profile.load_profile()
+	InputSetup.apply_saved()
 	sound = Sound.new()
 	add_child(sound)
 	if "--low" in OS.get_cmdline_user_args():
@@ -92,6 +94,10 @@ func _ready() -> void:
 	touch = TouchControls.new()
 	add_child(touch)
 	garage.customize_controls.connect(func(): touch.start_edit())
+	bindings = BindingEditor.new()
+	add_child(bindings)
+	garage.customize_keys.connect(func(): bindings.open())
+	bindings.closed.connect(func(): garage.refresh())
 	title = TitleScreen.new()
 	add_child(title)
 	Graphics.apply.call_deferred(get_tree())   # after every gfx node exists
@@ -150,6 +156,9 @@ func _ready() -> void:
 			touch._selected = "b"        # show the ✕ on one control
 		if "--sidemenu" in args:
 			garage.toggle_menu()
+			if "--keys" in args:
+				bindings.open()
+				bindings._start_capture("boost", "k1")
 			for arg in args:
 				if arg.begins_with("--menu-page="):
 					garage._open_menu_page(arg.substr(12).to_upper())

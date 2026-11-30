@@ -12,6 +12,7 @@ signal paint_picked(color: Color)
 signal graphics_changed
 signal effects_changed(enabled: bool)
 signal customize_controls
+signal customize_keys
 
 const TABS := ["SHOWROOM", "CAR SETUP", "RACE"]
 const TAB_COLORS := [Neon.CYAN, Neon.PINK, Neon.AMBER]
@@ -297,7 +298,7 @@ const MENU_ITEMS := [
 	["GRAPHICS", "◈", "Quality, performance, effects, sky", Neon.CYAN],
 	["CAMERA", "◎", "Chase distance, height, field of view", Neon.AMBER],
 	["AUDIO", "♪", "Music and sound effects", Neon.VIOLET],
-	["CONTROLS", "✚", "Touch layout and button guide", Neon.LIME],
+	["CONTROLS", "✚", "Keys, gamepad, touch layout", Neon.LIME],
 	["CREDITS", "★", "Car models and licences", Neon.DIM],
 ]
 
@@ -678,6 +679,13 @@ func _build_menu_page(id: String, color: Color) -> Control:
 							Sound.ui("tick")))
 			v.add_child(Neon.card_root(c))
 		"CONTROLS":
+			var kb := Neon.card("KEYBOARD & GAMEPAD", "⌨", Neon.CYAN)
+			kb.add_child(_hint("Rebind every action: two keys (or mouse buttons) and one gamepad input each."))
+			var keys := Neon.button("CUSTOMIZE KEYS & GAMEPAD", Neon.CYAN, 16, Vector2(0, 46))
+			keys.focus_mode = Control.FOCUS_NONE
+			keys.pressed.connect(func(): customize_keys.emit())
+			kb.add_child(keys)
+			v.add_child(Neon.card_root(kb))
 			var t := Neon.card("TOUCH CONTROLS", "✚", Neon.LIME)
 			t.add_child(Neon.label("On-screen controls", 16, Neon.TEXT, false))
 			var modes := ["auto", "on", "off"]
@@ -686,16 +694,19 @@ func _build_menu_page(id: String, color: Color) -> Control:
 				Profile.save_profile())
 			t.add_child(tm)
 			_menu_pages["touch_mode"] = tm
-			var cust := Neon.button("CUSTOMIZE LAYOUT", Neon.LIME, 16, Vector2(0, 46))
+			var cust := Neon.button("CUSTOMIZE TOUCH LAYOUT", Neon.LIME, 16, Vector2(0, 46))
 			cust.focus_mode = Control.FOCUS_NONE
 			cust.pressed.connect(func():
 				toggle_menu()
 				customize_controls.emit())
 			t.add_child(cust)
+			t.add_child(_hint("TOUCH: stick steers, up = drive, down = brake · A boost · B jump · X + stick air roll · Y look back"))
 			v.add_child(Neon.card_root(t))
-			var g := Neon.card("BUTTON GUIDE", "⌨", Neon.CYAN)
-			g.add_child(_hint(
-				"TOUCH\nStick: steer, up = drive, down = brake\nA boost · B jump · X+stick air roll · Y look back\n\nKEYBOARD\nW/S drive · A/D steer · SPACE jump (again in air = double jump)\nSHIFT boost · Q/E air roll · W/S pitch in air\nC look back · CTRL drift · R reset · ESC pause\n\nGAMEPAD\nRT/LT drive · L-stick steer & pitch\nA jump · B boost · LB/RB air roll\nX drift · Y reset · START pause\n\nGARAGE\nSwipe or drag to spin · ◀ ▶ / arrows to step"))
+			var g := Neon.card("BUTTON GUIDE", "☰", Neon.VIOLET)
+			var guide := _hint("")
+			g.add_child(guide)
+			_menu_pages["guide"] = guide
+			g.add_child(_hint("GARAGE: swipe or drag to spin · ◀ ▶ / arrows to step"))
 			v.add_child(Neon.card_root(g))
 		"CREDITS":
 			var c := Neon.card("CREDITS", "★", Neon.VIOLET)
@@ -798,6 +809,7 @@ func refresh() -> void:
 	Neon.set_segmented(_menu_pages["touch_mode"], maxi(0, ["auto", "on", "off"].find(Profile.touch_mode)))
 	_sync_gfx_rows()
 	_sync_cam_rows()
+	(_menu_pages["guide"] as Label).text = InputSetup.guide_text()
 	if _name_edit.text != Profile.player_name and not _name_edit.has_focus():
 		_name_edit.text = Profile.player_name
 		(_menu_pages["initials"] as Label).text = Profile.player_name.substr(0, 1)
@@ -824,7 +836,7 @@ func show_garage(index: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or BindingEditor.is_open:
 		return
 	if event.is_action_pressed("pause"):
 		toggle_menu()
