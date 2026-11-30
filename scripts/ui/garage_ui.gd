@@ -9,6 +9,7 @@ extends CanvasLayer
 signal race_requested
 signal nudge(direction: int)
 signal paint_picked(color: Color)
+signal style_picked(kind: String, index: int)
 signal graphics_changed
 signal effects_changed(enabled: bool)
 signal customize_controls
@@ -43,6 +44,7 @@ var _credit_label: Label
 var _swatch_buttons: Array[Button] = []
 var _dots: Array[Panel] = []
 var _race_rows := {}
+var _style_rows := {}     ## kind -> {label: Label, buttons: Array[Button]}
 var _mode_hint: Label
 var _track_tag: Label
 var _laps_value: Label
@@ -194,7 +196,7 @@ func _build_setup_page() -> Control:
 	v.add_child(grid)
 	for c in SWATCHES:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(70, 70)
+		b.custom_minimum_size = Vector2(62, 62)
 		var normal := Neon.glass(c, 0.6, 12, 6)
 		normal.bg_color = Color(c, 0.85)
 		var hover := normal.duplicate()
@@ -212,12 +214,70 @@ func _build_setup_page() -> Control:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = PANEL_TEXT_W
 	v.add_child(note)
-	v.add_child(_section("LIVERY", Neon.PINK))
-	var trim := Neon.label("Neon trim, underglow and light trails follow your paint.", 15, Neon.TEXT, false)
-	trim.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	trim.custom_minimum_size.x = PANEL_TEXT_W
-	v.add_child(trim)
+	for kind in [["rim", "RIMS"], ["glow", "UNDERGLOW"], ["flame", "BOOST FLAME"]]:
+		v.add_child(_style_row(kind[0], kind[1]))
+	var note2 := Neon.label("Dimmed \"?\" options unlock with achievements (☰ → Profile).", 14, Neon.DIM, false)
+	note2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note2.custom_minimum_size.x = PANEL_TEXT_W
+	v.add_child(note2)
 	return v
+
+
+## A titled row of small round swatches for one CarStyle option list.
+func _style_row(kind: String, title: String) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	var head := _section(title, Neon.PINK)
+	box.add_child(head)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 8)
+	box.add_child(row)
+	var buttons: Array[Button] = []
+	var opts := CarStyle.options(kind)
+	for i in opts.size():
+		var opt: Dictionary = opts[i]
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(40, 40)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = opt["name"]
+		b.add_theme_font_size_override("font_size", 14)
+		row.add_child(b)
+		buttons.append(b)
+		b.pressed.connect(func():
+			if not CarStyle.is_unlocked(opt):
+				Sound.ui("tick")
+				return
+			Sound.ui("confirm")
+			style_picked.emit(kind, i))
+	_style_rows[kind] = {"label": head, "buttons": buttons, "title": title}
+	return box
+
+
+## Paints the style swatches: chosen one ringed, locked ones dimmed with a lock.
+func _refresh_style_rows() -> void:
+	for kind in _style_rows:
+		var r: Dictionary = _style_rows[kind]
+		var opts := CarStyle.options(kind)
+		var chosen := CarStyle.index_for(car_index, kind)
+		(r["label"] as Label).text = "%s  ·  %s" % [r["title"], opts[chosen]["name"]]
+		for i in opts.size():
+			var b: Button = r["buttons"][i]
+			var c = opts[i]["color"]
+			var col: Color = (Color(0.5, 0.52, 0.56) if kind == "rim" else Profile.paint_for(car_index)) if c == null else c
+			var sb := StyleBoxFlat.new()
+			sb.set_corner_radius_all(20)
+			sb.bg_color = col if not (kind == "glow" and c != null and (c as Color).get_luminance() < 0.01) else Color(0.1, 0.1, 0.12)
+			var picked := i == chosen
+			sb.set_border_width_all(3 if picked else 1)
+			sb.border_color = Color.WHITE if picked else Color(1, 1, 1, 0.25)
+			sb.shadow_color = Color(col, 0.6 if picked else 0.0)
+			sb.shadow_size = 8 if picked else 0
+			for st in ["normal", "hover", "pressed"]:
+				b.add_theme_stylebox_override(st, sb)
+			var locked := not CarStyle.is_unlocked(opts[i])
+			b.text = "?" if locked else ("✕" if kind == "glow" and c != null and (c as Color).get_luminance() < 0.01 else ("P" if c == null and kind != "rim" else ("S" if c == null else "")))
+			b.modulate.a = 0.45 if locked else 1.0
 
 
 func _build_race_page() -> Control:
@@ -870,6 +930,7 @@ func refresh() -> void:
 		sb.border_color = Color.WHITE if picked else Color(SWATCHES[i], 0.9)
 		sb.set_border_width_all(4 if picked else 2)
 		b.add_theme_stylebox_override("normal", sb)
+	_refresh_style_rows()
 	_refresh_chip()
 
 

@@ -37,7 +37,7 @@ const ENTRIES := [
 		"wheel_regex": "^(Mesh(46|48|50|120)_|.*lod0_wheel_)",
 		"paint": ["CarPaint"],
 		"trim": [],
-		"rims": [],
+		"rims": ["material"],
 		"credit": "\"2009 Ford Focus RS\" by Ddiaz Design (skfb.ly/pDzXT), CC BY-NC-SA 4.0",
 	},
 	{
@@ -47,7 +47,7 @@ const ENTRIES := [
 		"wheel_regex": "^(FL|FR|RL|RR) wheel",
 		"paint": ["Paint"],
 		"trim": [],
-		"rims": [],
+		"rims": ["Rims"],
 		"credit": "\"2008 Tesla Roadster\" by the 86 guy (skfb.ly/oP8Mt), CC BY 4.0",
 	},
 	{
@@ -60,7 +60,7 @@ const ENTRIES := [
 		"wheel_regex": "^(Object_(28|29|30|31)$|.*_SPLIT_)",
 		"paint": ["Material.001"],
 		"trim": [],
-		"rims": [],
+		"rims": ["Material.009"],
 		"credit": "\"BMW M3 Coupe (E30) 1986\" by Lexyc16 (skfb.ly/o6OOR), CC BY-NC 4.0",
 	},
 ]

@@ -107,6 +107,10 @@ func _ready() -> void:
 	garage.race_requested.connect(_on_race_requested)
 	garage.nudge.connect(func(d: int): showroom.nudge(d))
 	garage.paint_picked.connect(_on_paint_picked)
+	garage.style_picked.connect(func(kind: String, i: int):
+		CarStyle.set_choice(showroom.selected, kind, i)
+		showroom.apply_style(showroom.selected)
+		garage.show_car(showroom.selected))
 	garage.graphics_changed.connect(_on_graphics_changed)
 	garage.effects_changed.connect(func(on: bool): camera.reduced_effects = not on)
 	showroom.selected_changed.connect(_on_showroom_selected)
@@ -604,6 +608,8 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 		car.name = "Car_%d" % k
 		add_child(car)
 		cars.append(car)
+		if is_player and not testing:
+			car.visuals.apply_style(CarStyle.colors_for(car.model_index))
 		car.locked = true
 	camera.target = human if human != null else cars[0]
 	camera.snap()

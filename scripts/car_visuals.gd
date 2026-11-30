@@ -21,6 +21,11 @@ var _land_sparks: GPUParticles3D
 var _spin_angle := 0.0
 var _boost_glow := 0.0
 var _shadow_mat: StandardMaterial3D
+var _rim_mat: StandardMaterial3D
+var _rim_surfaces: Array = []   ## [MeshInstance3D, surface] using the model's rim material
+var _flame_mat: StandardMaterial3D
+var _flame_ramps: Array[Gradient] = []
+var _glow_color = null           ## underglow override (null = paint)
 var _shadow_mi: MeshInstance3D
 var _shadow_fade := 1.0
 var _tag: Label3D
@@ -190,10 +195,40 @@ func set_paint_color(col: Color) -> void:
 	if _trim_mat != null:
 		_trim_mat.albedo_color = col.lightened(0.2)
 		_trim_mat.emission = col
-	if _under_light != null:
+	if _under_light != null and _glow_color == null:
 		_under_light.light_color = col
 	for t in _trails + _treads:
 		t.color = col
+
+
+## Rim finish, underglow colour (null = paint, black = off) and boost-flame
+## colour (CarStyle.colors_for()).
+func apply_style(style: Dictionary) -> void:
+	if _rim_mat != null:
+		var rim = style["rim"]
+		for rs in _rim_surfaces:
+			if is_instance_valid(rs[0]):
+				(rs[0] as MeshInstance3D).set_surface_override_material(rs[1], null if rim == null else _rim_mat)
+		var rc: Color = rim if rim != null else Color(0.5, 0.5, 0.5)
+		_rim_mat.albedo_color = rc
+		# Bright finishes read as polished metal, dark ones as satin.
+		_rim_mat.metallic = 0.95 if rc.get_luminance() > 0.3 else 0.8
+		_rim_mat.roughness = 0.12 if rc.get_luminance() > 0.3 else 0.3
+	_glow_color = style["glow"]
+	if _under_light != null:
+		var off: bool = _glow_color != null and (_glow_color as Color).get_luminance() < 0.01
+		_under_light.light_color = car.body_color if _glow_color == null else _glow_color
+		_under_light.light_energy = 0.0 if off else 2.2
+	var fc: Color = style["flame"]
+	if _flame_mat != null:
+		_flame_mat.albedo_color = Color(fc.lightened(0.15), 0.55)
+	for g in _flame_ramps:
+		g.set_color(0, Color(fc.lightened(0.35), 0.7))
+		g.set_color(g.get_point_count() - 1, Color(fc.darkened(0.3), 0.0))
+		if g.get_point_count() > 2:
+			g.set_color(1, Color(fc, 0.5))
+	if _exhaust_light != null:
+		_exhaust_light.light_color = fc
 
 
 func _find_wheel_meshes(model: Node, pattern: String) -> Array[MeshInstance3D]:
@@ -266,6 +301,7 @@ func _recolor(model: Node) -> void:
 	trim.emission = col
 	trim.emission_energy_multiplier = 1.2
 	var rims := StandardMaterial3D.new()
+	_rim_mat = rims
 	rims.albedo_color = Color(0.09, 0.09, 0.1)
 	rims.metallic = 0.9
 	rims.roughness = 0.25
@@ -289,7 +325,7 @@ func _recolor(model: Node) -> void:
 			elif mname in entry["trim"]:
 				m.set_surface_override_material(si, trim)
 			elif mname in entry["rims"]:
-				m.set_surface_override_material(si, rims)
+				_rim_surfaces.append([m, si])   # recoloured by apply_style()
 
 
 ## Re-parent each corner's wheel meshes under a pivot at that wheel's centre
@@ -432,6 +468,7 @@ func _build_boost_fx() -> void:
 	var core := StandardMaterial3D.new()
 	core.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	core.albedo_color = Color(1.0, 0.6, 0.3, 0.55)
+	_flame_mat = core
 	core.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	core.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	cone.material = core
@@ -468,6 +505,7 @@ func _build_boost_fx() -> void:
 		var gt := GradientTexture1D.new()
 		gt.gradient = grad
 		pm.color_ramp = gt
+		_flame_ramps.append(grad)
 		p.process_material = pm
 		p.draw_pass_1 = _glow_quad(0.3)
 		add_child(p)

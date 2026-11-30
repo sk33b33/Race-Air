@@ -185,6 +185,7 @@ func _build_cars() -> void:
 		car.transform = Transform3D(Basis.looking_at(outward.rotated(Vector3.UP, deg_to_rad(CAR_YAW))), outward * RADIUS + Vector3(0, 0.26, 0))
 		_pivot.add_child(car)
 		car.make_display()
+		car.visuals.apply_style(CarStyle.colors_for(i))
 		cars.append(car)
 
 
@@ -223,6 +224,11 @@ func nudge(direction: int) -> void:
 	_goto_slot = cur - direction
 	_lock_slot = -9999
 	_dragging = false
+
+
+func apply_style(index: int) -> void:
+	if index >= 0 and index < cars.size():
+		cars[index].visuals.apply_style(CarStyle.colors_for(index))
 
 
 func set_paint(index: int, col: Color) -> void:
