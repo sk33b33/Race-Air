@@ -38,6 +38,8 @@ var countdown := 0.0
 var done_timer := 0.0
 var _last_count_shown := -1
 var _human_lap := 0
+var _human_sector := 0
+var _lap_start := 0.0
 
 var _autotest := false
 var _mechtest := false
@@ -69,6 +71,7 @@ func _ready() -> void:
 	camera = ChaseCamera.new()
 	add_child(camera)
 	camera.make_current()
+	scenery.follow = camera
 	hud = Hud.new()
 	add_child(hud)
 	hud.restart_requested.connect(func(): start_match(num_players, laps))
@@ -172,6 +175,7 @@ func _ready() -> void:
 				shot_laps = int(arg.substr(7))
 		start_match(4, shot_laps)
 		human.controller = AIController.new(track, 0.0, 1.0)
+		human.controller.force_drift = "--drift" in OS.get_cmdline_user_args()
 		camera.process_mode = Node.PROCESS_MODE_ALWAYS  # keeps framing while a capture pauses the game
 		if "--loopcam" in OS.get_cmdline_user_args():
 			# Outside view of the loop, from beside it.
@@ -244,6 +248,8 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	race_time = 0.0
 	done_timer = 0.0
 	_human_lap = 0
+	_human_sector = 0
+	_lap_start = 0.0
 	_last_count_shown = -1
 	_recorded = false
 	scenery.set_start_lights(0, false)
@@ -346,6 +352,7 @@ func _physics_process(dt: float) -> void:
 	if human != null:
 		camera.look_back = Input.is_action_pressed("look_back") and human.controller is PlayerController
 		var lap := int(floor(human.progress / track.count)) + 1
+		_update_sector_split(lap)
 		if lap != _human_lap and state == State.RACING and lap >= 2 and lap <= laps:
 			hud.flash("FINAL LAP" if lap == laps else "LAP %d" % lap)
 			Sound.sfx("final_lap" if lap == laps else "lap", null, -3.0)
@@ -354,6 +361,24 @@ func _physics_process(dt: float) -> void:
 		hud.update_race(human, _sorted_cars(), cars.size(), lap, laps, race_time, wrong)
 
 
+
+
+## Flashes a split time when the player crosses a sector gate.
+func _update_sector_split(lap: int) -> void:
+	if state != State.RACING or human.progress < 0.0:
+		return
+	var pos := fposmod(human.progress, float(track.count))
+	var sector := 0
+	for k in scenery.sector_marks.size():
+		if pos >= scenery.sector_marks[k]:
+			sector = k
+	if lap != _human_lap:
+		_lap_start = race_time
+		_human_sector = 0
+	elif sector > _human_sector:
+		_human_sector = sector
+		hud.flash("SECTOR %d  ·  %s" % [sector + 1, Hud.format_time(race_time - _lap_start)], 1.4)
+		Sound.ui("tick", -6.0, 1.5)
 
 
 func _update_progress(car: Car) -> void:

@@ -17,6 +17,9 @@ var world: WorldBuilder
 var _start_lamps: Array[StandardMaterial3D] = []
 var _searchlights: Array[Node3D] = []
 var _time := 0.0
+var follow: Node3D                         ## camera: the floating motes move with it
+var sector_marks: Array[int] = [0]         ## sample index where each sector starts
+var _motes: GPUParticles3D
 
 
 func build(t: Track, w: WorldBuilder) -> void:
@@ -33,6 +36,8 @@ func build(t: Track, w: WorldBuilder) -> void:
 	_build_tower_screens()
 	_build_antennas()
 	_build_haze()
+	_build_sector_gates()
+	_build_motes()
 
 
 # ------------------------------------------------------------------ helpers --
@@ -375,6 +380,8 @@ func _build_searchlights() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if follow != null and _motes != null:
+		_motes.global_position = follow.global_position
 	for p in _searchlights:
 		var yaw: float = p.get_meta("phase") + _time * float(p.get_meta("speed"))
 		var tilt: float = p.get_meta("tilt") + sin(_time * 0.3 + float(p.get_meta("phase"))) * 0.12
@@ -459,3 +466,93 @@ func _build_haze() -> void:
 	mi.position = Vector3(WorldBuilder.CENTER.x, -24.0, WorldBuilder.CENTER.z)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+# ------------------------------------------------------------- sector gates --
+
+## Holographic gates splitting the lap into three sectors (the HUD flashes
+## a split time as you pass each one).
+func _build_sector_gates() -> void:
+	sector_marks = [0]
+	var holo := load("res://shaders/hologram.gdshader")
+	for k in [1, 2]:
+		var i := int(track.count * k / 3.0)
+		var guard := 0
+		while not _clear_spot(i, 6) and guard < 120:
+			i = track.wrapi_idx(i + 3)
+			guard += 3
+		sector_marks.append(i)
+		var p := track.point(i)
+		var r := track.right(i)
+		var u := track.up_at(i)
+		var f := track.fwd(i)
+		var col: Color = [Neon.LIME, Neon.VIOLET][k - 1]
+		var half := Track.WIDTH * 0.5 + 0.9
+		for side in [-1.0, 1.0]:
+			var pillar := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.5, 8.5, 0.5)
+			bm.material = _glow(col, 2.2)
+			pillar.mesh = bm
+			pillar.transform = Transform3D(Basis(r, u, -f), p + r * half * side + u * 4.25)
+			add_child(pillar)
+		var band := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(Track.WIDTH + 2.0, 2.2)
+		var mat := ShaderMaterial.new()
+		mat.shader = holo
+		mat.set_shader_parameter("tint", col)
+		mat.set_shader_parameter("intensity", 1.1)
+		q.material = mat
+		band.mesh = q
+		band.transform = Transform3D(Basis(r, u, -f), p + u * 7.6)
+		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(band)
+		for face in [0.0, PI]:
+			var label := Label3D.new()
+			label.text = "SECTOR %d" % (k + 1)
+			label.font_size = 96
+			label.pixel_size = 0.012
+			label.modulate = Color(1, 1, 1).lerp(col, 0.4)
+			label.outline_size = 0
+			label.double_sided = false
+			label.transform = Transform3D(Basis(r, u, -f) * Basis(Vector3.UP, face), p + u * 7.6 + (-f if face == 0.0 else f) * 0.06)
+			add_child(label)
+
+
+# -------------------------------------------------------------------- motes --
+
+## Tiny glowing motes drifting in the air around the camera: depth cues
+## everywhere you look, for almost no cost.
+func _build_motes() -> void:
+	_motes = GPUParticles3D.new()
+	_motes.amount = Graphics.particles(260)
+	_motes.lifetime = 9.0
+	_motes.preprocess = 9.0
+	_motes.local_coords = false
+	_motes.visibility_aabb = AABB(Vector3(-70, -40, -70), Vector3(140, 80, 140))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(55, 22, 55)
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 0.2
+	pm.initial_velocity_max = 1.1
+	pm.gravity = Vector3(0, 0.08, 0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.4
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	g.colors = PackedColorArray([Color(0.1, 0.9, 1.0), Color(0.9, 0.9, 1.0), Color(1.0, 0.3, 0.8)])
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_initial_ramp = gt
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.2, 0.8, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0)])
+	var ft := GradientTexture1D.new()
+	ft.gradient = fade
+	pm.color_ramp = ft
+	_motes.process_material = pm
+	_motes.draw_pass_1 = CarVisuals._glow_quad(0.14)
+	add_child(_motes)

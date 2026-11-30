@@ -8,6 +8,7 @@ var track: Track
 var lane := 0.0          ## preferred lateral offset (m)
 var skill := 1.0         ## 0.9 .. 1.0, scales top speed and boost use
 var pace_mult := 1.0     ## set by the race manager (light catch-up)
+var force_drift := false ## screenshots / debug: drift whenever moving
 var stuck_timer := 0.0
 var needs_respawn := false
 var _wander := 0.0
@@ -61,7 +62,7 @@ func update(car: Car, dt: float) -> void:
 		car.in_throttle = 0.0
 	else:
 		car.in_throttle = 1.0
-	car.in_drift = bend > 1.0 and speed > 28.0 and not in_feature
+	car.in_drift = (bend > 1.0 and speed > 28.0 and not in_feature) or (force_drift and speed > 15.0 and not in_feature)
 
 	var aligned := absf(ang) < 0.2
 	var want_boost := false

@@ -17,6 +17,10 @@ uniform vec3 planet_dir = vec3(-0.45, 0.42, -0.79);
 uniform float planet_radius = 0.1;
 uniform vec3 planet_color : source_color = vec3(0.35, 0.2, 0.6);
 uniform vec3 ring_color : source_color = vec3(0.9, 0.6, 1.0);
+group_uniforms aurora;
+uniform vec3 aurora_a : source_color = vec3(0.1, 0.9, 0.7);
+uniform vec3 aurora_b : source_color = vec3(0.7, 0.2, 1.0);
+uniform float aurora_strength = 0.35;
 group_uniforms;
 
 float hash13(vec3 p) {
@@ -71,10 +75,41 @@ void sky() {
 		if (r > star_density) {
 			vec3 center = cell + 0.5 + (vec3(hash13(cell + 1.7), hash13(cell + 3.1), hash13(cell + 5.3)) - 0.5) * 0.6;
 			float dist = length(p - center);
-			float twinkle = 0.6 + 0.4 * sin(TIME * (1.0 + r * 4.0) + r * 60.0);
+			float twinkle = AT_CUBEMAP_PASS ? 0.8 : 0.6 + 0.4 * sin(TIME * (1.0 + r * 4.0) + r * 60.0);
 			float star = smoothstep(0.35, 0.0, dist) * twinkle * smoothstep(0.0, 0.15, h);
 			vec3 tint = mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.8, 0.9), hash13(cell + 9.0));
 			col += tint * star * star_brightness;
+		}
+	}
+
+	// Aurora: hanging curtains high in the sky that slowly sway. Animated
+	// only for the visible sky (not the lighting capture) to stay cheap.
+	if (h > 0.12 && !AT_CUBEMAP_PASS) {
+		float az = atan(d.z, d.x);
+		float sway = fbm(vec3(az * 1.5, TIME * 0.03, 3.0));
+		float curtain = smoothstep(0.35, 0.0, abs(fract(az * 2.2 + sway * 0.8) - 0.5) * 2.0 - 0.15);
+		float rays = 0.6 + 0.4 * sin(az * 140.0 + TIME * 0.4 + sway * 20.0);
+		float height = smoothstep(0.12, 0.25, h) * (1.0 - smoothstep(0.35, 0.7, h));
+		vec3 ac = mix(aurora_a, aurora_b, smoothstep(0.2, 0.55, h));
+		col += ac * curtain * rays * height * aurora_strength;
+	}
+
+	// Shooting star: one every few seconds across a random patch of sky.
+	if (h > 0.05 && !AT_CUBEMAP_PASS) {
+		float slot = floor(TIME / 5.0);
+		float p = fract(TIME / 5.0) / 0.18;            // streak lasts ~0.9 s of each 5 s
+		if (p < 1.0) {
+			vec3 a = normalize(vec3(hash13(vec3(slot, 1.0, 2.0)) - 0.5, 0.35 + hash13(vec3(slot, 3.0, 1.0)) * 0.4, hash13(vec3(slot, 5.0, 7.0)) - 0.5));
+			vec3 b = normalize(a + vec3(hash13(vec3(slot, 9.0, 4.0)) - 0.5, -0.25, hash13(vec3(slot, 2.0, 8.0)) - 0.5) * 0.6);
+			float streak = 0.0;
+			for (int k = 0; k < 6; k++) {
+				float q = p - float(k) * 0.035;
+				if (q > 0.0) {
+					vec3 pt = normalize(mix(a, b, q));
+					streak += exp(-pow(length(d - pt) / 0.0025, 2.0)) * (1.0 - float(k) / 6.0);
+				}
+			}
+			col += vec3(0.9, 0.95, 1.0) * streak * 2.5 * (1.0 - p);
 		}
 	}
 

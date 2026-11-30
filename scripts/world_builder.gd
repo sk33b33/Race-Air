@@ -11,6 +11,7 @@ const ACCENTS := [Color(0.1, 0.85, 1.0), Color(1.0, 0.3, 0.75), Color(1.0, 0.65,
 
 var env: Environment
 var cam_attr: CameraAttributesPractical
+var probe: ReflectionProbe
 var towers := []   ## [position, size] of every skyline block (scenery adds screens/antennas)
 var moon: DirectionalLight3D
 
@@ -21,6 +22,7 @@ func build() -> void:
 	_build_city()
 	_build_billboards()
 	_build_megastructures()
+	_build_reflection_probe()
 	apply_quality()
 
 
@@ -32,6 +34,8 @@ func _build_environment() -> void:
 	sm.shader = load("res://shaders/sky_night.gdshader")
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	# Spread lighting-capture updates over frames (the sky shader uses TIME).
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.6
@@ -100,6 +104,8 @@ func apply_quality() -> void:
 	var hi := Graphics.high_quality
 	env.ssil_enabled = hi
 	cam_attr.dof_blur_far_enabled = hi
+	if probe != null:
+		probe.visible = hi
 	env.ssr_enabled = hi
 	env.ssao_enabled = hi
 	env.volumetric_fog_enabled = hi
@@ -242,14 +248,10 @@ func _build_billboards() -> void:
 func _build_megastructures() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 404
-	var body := StandardMaterial3D.new()
-	body.albedo_color = Color(0.035, 0.03, 0.06)
-	body.metallic = 0.7
-	body.roughness = 0.35
 	for i in 11:
 		var ang := TAU * i / 11.0 + rng.randf_range(-0.15, 0.15)
-		var r := rng.randf_range(1600.0, 2400.0)
-		var h := rng.randf_range(420.0, 950.0)
+		var r := rng.randf_range(1000.0, 1500.0)
+		var h := rng.randf_range(380.0, 820.0)
 		var base := Vector3(CENTER.x + cos(ang) * r, FLOOR_Y, CENTER.z + sin(ang) * r)
 		var spire := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -257,7 +259,11 @@ func _build_megastructures() -> void:
 		cm.bottom_radius = rng.randf_range(70.0, 140.0)
 		cm.height = h
 		cm.radial_segments = [4, 6, 8][rng.randi() % 3]
-		cm.material = body
+		var mega := ShaderMaterial.new()
+		mega.shader = load("res://shaders/megastructure.gdshader")
+		mega.set_shader_parameter("accent", ACCENTS[i % ACCENTS.size()])
+		mega.set_shader_parameter("seed", float(i) * 0.137)
+		cm.material = mega
 		spire.mesh = cm
 		spire.position = base + Vector3.UP * h * 0.5
 		spire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -292,3 +298,18 @@ func _build_megastructures() -> void:
 		tip.mesh = sm
 		tip.position = base + Vector3.UP * (h + 6.0)
 		add_child(tip)
+
+
+## One large box-projected reflection probe over the circuit (High only),
+## captured once: car paint and glass then reflect the neon track and city
+## instead of only the sky.
+func _build_reflection_probe() -> void:
+	probe = ReflectionProbe.new()
+	probe.position = Vector3(CENTER.x, 12.0, CENTER.z)
+	probe.size = Vector3(460.0, 140.0, 520.0)
+	probe.box_projection = true
+	probe.max_distance = 1400.0
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.intensity = 1.0
+	probe.enable_shadows = false
+	add_child(probe)

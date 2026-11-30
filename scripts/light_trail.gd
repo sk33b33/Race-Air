@@ -1,9 +1,9 @@
 class_name LightTrail
 extends MeshInstance3D
-## Fading ribbon of light that follows a point on a car (wing tips).
+## Fading ribbon of light that follows a point on a car: upright light
+## trails from the rear, or (flat = true) glowing tyre marks on the road.
 ## Rebuilt each frame from a short history of world positions.
 
-const LIFETIME := 0.35        ## seconds of history shown
 const SAMPLE_DT := 1.0 / 60.0
 
 var anchor: Node3D
@@ -11,6 +11,8 @@ var local_offset := Vector3.ZERO
 var color := Color.WHITE
 var width := 0.07
 var active := false
+var lifetime := 0.35          ## seconds of history shown
+var flat := false             ## true: lie flat on the surface (tyre marks), else stand up
 
 var _points: Array[Vector3] = []
 var _ups: Array[Vector3] = []
@@ -46,14 +48,14 @@ func _process(delta: float) -> void:
 	if _accum >= SAMPLE_DT or _points.is_empty():
 		_accum = 0.0
 		_points.push_front(head)
-		_ups.push_front(xf.basis.y.normalized())
+		_ups.push_front((xf.basis.x if flat else xf.basis.y).normalized())
 		_times.push_front(_clock)
 	else:
 		_points[0] = head
-		_ups[0] = xf.basis.y.normalized()
+		_ups[0] = (xf.basis.x if flat else xf.basis.y).normalized()
 		_times[0] = _clock
-	# Drop history older than LIFETIME (frame-rate independent length).
-	while _times.size() > 2 and _clock - _times[_times.size() - 1] > LIFETIME:
+	# Drop history older than lifetime (frame-rate independent length).
+	while _times.size() > 2 and _clock - _times[_times.size() - 1] > lifetime:
 		_points.pop_back()
 		_ups.pop_back()
 		_times.pop_back()
@@ -63,7 +65,7 @@ func _process(delta: float) -> void:
 	_imesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	var n := _points.size()
 	for i in n:
-		var t := clampf((_clock - _times[i]) / LIFETIME, 0.0, 1.0)
+		var t := clampf((_clock - _times[i]) / lifetime, 0.0, 1.0)
 		var a := (1.0 - t) * (1.0 - t) * _fade * 0.7
 		var c := Color(color.r, color.g, color.b, a)
 		var off := _ups[i] * width * (1.0 - t * 0.7)

@@ -21,6 +21,10 @@ var _land_sparks: GPUParticles3D
 var _spin_angle := 0.0
 var _boost_glow := 0.0
 var _tag: Label3D
+var _treads: Array[LightTrail] = []
+var _drift_sparks: Array[GPUParticles3D] = []
+var _brake_mat: StandardMaterial3D
+var _brake := 0.0
 
 
 func _ready() -> void:
@@ -137,7 +141,7 @@ func set_paint_color(col: Color) -> void:
 		_trim_mat.emission = col
 	if _under_light != null:
 		_under_light.light_color = col
-	for t in _trails:
+	for t in _trails + _treads:
 		t.color = col
 
 
@@ -429,6 +433,25 @@ static func _glow_quad(size: float) -> QuadMesh:
 
 
 func _build_trails() -> void:
+	# Glowing tyre marks laid on the glass while drifting (rear wheels).
+	for side in [-1.0, 1.0]:
+		var tread := LightTrail.new()
+		tread.anchor = self
+		tread.flat = true
+		tread.lifetime = 1.4
+		tread.width = 0.14
+		tread.local_offset = Vector3(side * 0.8, _ground_y + 0.04, 1.35)
+		tread.color = car.body_color
+		add_child(tread)
+		_treads.append(tread)
+		var sp := _make_sparks()
+		sp.one_shot = false
+		sp.explosiveness = 0.0
+		sp.amount = Graphics.particles(24)
+		sp.lifetime = 0.35
+		sp.position = Vector3(side * 0.85, _ground_y + 0.1, 1.5)
+		_drift_sparks.append(sp)
+	_build_lamp_fx()
 	for side in [-1.08, 1.08]:
 		var t := LightTrail.new()
 		t.anchor = self
@@ -436,6 +459,43 @@ func _build_trails() -> void:
 		t.color = car.body_color
 		add_child(t)
 		_trails.append(t)
+
+
+## Headlight beams in the night air (all cars on High, yours on Low) and
+## brake lights that flare when braking.
+func _build_lamp_fx() -> void:
+	if Graphics.high_quality or car.is_human:
+		var cone := CylinderMesh.new()
+		cone.top_radius = 3.2
+		cone.bottom_radius = 0.18
+		cone.height = 22.0
+		cone.radial_segments = 16
+		cone.cap_top = false
+		cone.cap_bottom = false
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://shaders/headlight_beam.gdshader")
+		for side in [-0.6, 0.6]:
+			var beam := MeshInstance3D.new()
+			beam.mesh = cone
+			beam.material_override = mat
+			beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# Cylinder axis is +Y: tip it forward (-Z) and slightly down.
+			beam.transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5 - 0.06), Vector3(side, _ground_y + 0.75, -2.2 - 11.0))
+			add_child(beam)
+	_brake_mat = StandardMaterial3D.new()
+	_brake_mat.albedo_color = Color(1.0, 0.08, 0.1)
+	_brake_mat.emission_enabled = true
+	_brake_mat.emission = Color(1.0, 0.06, 0.08)
+	_brake_mat.emission_energy_multiplier = 0.6
+	for side in [-0.62, 0.62]:
+		var q := QuadMesh.new()
+		q.size = Vector2(0.42, 0.12)
+		q.material = _brake_mat
+		var lamp := MeshInstance3D.new()
+		lamp.mesh = q
+		lamp.position = Vector3(side, _ground_y + 0.92, 2.2)
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(lamp)
 
 
 # ------------------------------------------------------------- one-shot fx --
@@ -540,6 +600,17 @@ func _process(delta: float) -> void:
 	var trail_on := speed > 32.0 or boosting or car.wheels_on == 0
 	for t in _trails:
 		t.active = trail_on
+	# Drift: glowing tyre marks and sparks while sliding on the ground.
+	var drifting := car.in_drift and car.grounded and speed > 12.0
+	for t in _treads:
+		t.active = drifting
+	for sp in _drift_sparks:
+		sp.emitting = drifting and speed > 22.0
+	# Brake lights flare when braking while moving forward.
+	var braking := car.in_throttle < -0.1 and fwd_speed > 1.0 and not car.locked
+	_brake = move_toward(_brake, 1.0 if braking else 0.0, delta * 10.0)
+	if _brake_mat != null:
+		_brake_mat.emission_energy_multiplier = 0.6 + _brake * 5.0
 
 
 ## Splits meshes whose material is in `mats` (one mesh covering all four

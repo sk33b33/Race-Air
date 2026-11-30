@@ -1,6 +1,7 @@
 shader_type canvas_item;
 // Screen-space speed lines streaming from the centre, a warm boost tint at
-// the edges and a soft vignette. Purely additive/darkening overlay.
+// the edges, a soft vignette and, while boosting, chromatic aberration
+// (red/blue split growing toward the screen edges).
 
 group_uniforms effect;
 uniform float amount : hint_range(0.0, 1.0) = 0.0;   // speed lines strength
@@ -8,7 +9,10 @@ uniform float boost : hint_range(0.0, 1.0) = 0.0;    // boost edge glow
 uniform float vignette : hint_range(0.0, 1.0) = 0.35;
 uniform vec3 line_color : source_color = vec3(0.75, 0.9, 1.0);
 uniform vec3 boost_color : source_color = vec3(1.0, 0.45, 0.15);
+uniform float aberration = 0.006;            // max red/blue split at the edges while boosting
 group_uniforms;
+
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 
 float hash11(float p) {
 	p = fract(p * 0.1031);
@@ -36,6 +40,16 @@ void fragment() {
 	// Mix blending gives out = rgb * a + screen * (1 - a). Choosing
 	// rgb = add / a yields out = add + screen * (1 - a): the vignette darkens
 	// by `dark` and the streaks/boost glow are added on top.
-	float a = clamp(dark + length(add) * 0.6, 0.0, 1.0);
-	COLOR = vec4(add / max(a, 0.001), a);
+	if (boost > 0.01) {
+		// Chromatic aberration: sample the frame with red and blue pushed
+		// apart along the direction from the centre, scaled by boost.
+		vec2 dir = (SCREEN_UV - 0.5) * edge * aberration * boost * 2.0;
+		vec3 ab = vec3(texture(screen_tex, SCREEN_UV + dir).r,
+				texture(screen_tex, SCREEN_UV).g,
+				texture(screen_tex, SCREEN_UV - dir).b);
+		COLOR = vec4(ab * (1.0 - dark) + add, 1.0);
+	} else {
+		float a = clamp(dark + length(add) * 0.6, 0.0, 1.0);
+		COLOR = vec4(add / max(a, 0.001), a);
+	}
 }
