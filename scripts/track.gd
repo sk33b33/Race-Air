@@ -27,7 +27,7 @@ const BOOST_PAD_FRACTIONS := [0.03, 0.30, 0.47, 0.62, 0.9]
 
 ## Circuits. `layout` picks which one build() makes (Profile.track).
 const LAYOUT_NAMES := ["SKYLINE CIRCUIT", "SPIRAL HEIGHTS"]
-const LAYOUT_TAGS := ["Loop · corkscrew · twin tunnels", "Spiral climb · big jump · hills"]
+const LAYOUT_TAGS := ["Loop · ceiling run · twin tunnels", "Spiral climb · big jump · hills"]
 static var layout := 0
 
 ## Per-layout features, set by the layout function:
@@ -187,12 +187,15 @@ func _layout_skyline() -> void:
 	# Banked right onto the back straight.
 	_add(Vector3(170, 1, 80), 16.0)
 	_add(Vector3(150, 2, 120), 20.0)
-	# Corkscrew: the road rolls a full 360 degrees around the driving line.
+	# Ceiling run: the road rolls upside down, stays (nearly) inverted for ~30 m
+	# (cars stick to the ceiling and keep driving), then rolls on round
+	# to complete 360 degrees.
 	_cork_cp.x = _cp.size()
 	_add(Vector3(134, 4, 136), 0.0)
-	_add(Vector3(109, 5, 137), 90.0)
-	_add(Vector3(84, 6, 137), 180.0)
-	_add(Vector3(59, 5, 137), 270.0)
+	_add(Vector3(114, 5, 137), 90.0)
+	_add(Vector3(94, 6, 137), 170.0)
+	_add(Vector3(74, 6, 137), 190.0)
+	_add(Vector3(54, 5, 137), 270.0)
 	_add(Vector3(34, 4, 136), 360.0)
 	_cork_cp.y = _cp.size() - 1
 	_add(Vector3(16, 3, 133))           # settle straight after the corkscrew

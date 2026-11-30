@@ -86,7 +86,7 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 - **Saving:** the profile, car choice, paints and race settings are saved locally in `user://profile.cfg`.
 
 ## Modes and extras
-- **Tracks:** **Skyline Circuit** (loop, corkscrew, twin tunnels, jump gap) and **Spiral Heights** (a climbing 360° spiral that passes over its own entry, a big jump, a tunnel, rollercoaster hills and a banked hairpin).
+- **Tracks:** **Skyline Circuit** (loop, ceiling run, twin tunnels, jump gap) and **Spiral Heights** (a climbing 360° spiral that passes over its own entry, a big jump, a tunnel, rollercoaster hills and a banked hairpin).
 - **Race:** you against 2–3 AI. **AI difficulty** changes their engines, cornering, boost use and how hard they catch up.
 - **Time Trial:** solo against the clock. Your best lap per track is saved and replays as a see-through **ghost car**, and sector splits show how far ahead or behind the ghost you are.
 - **Championship:** four races that alternate the tracks, with points 10 · 6 · 3 · 1. Standings show after every race. In the final round the podium shows the championship top three, with a golden trophy if you win.
@@ -103,7 +103,7 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 - After the flyover and a 3‑2‑1 countdown, race around the circuit. Your place, lap, time, speed and boost show on the HUD.
 - The track deck is **semi-translucent glass**, so you see the city below through it. Lane markings and edge lights stay solid.
 - Two **360° tunnels**: the launch tube after the start line and the landing tube after the jump. The road curls up into a closed glass pipe, and you can drive up the walls and right round the ceiling.
-- Skyline Circuit (about 1.1 km) has a **36 m vertical loop** right after the start, **banked turns**, a **ramp with a gap** (hit it fast and boost; if you come up short, use your double jump) and a **360° corkscrew** where you drive upside down. While your wheels are on the road, gravity pulls you toward the road surface, so you stay on through the loop and corkscrew. In the air, normal gravity takes over again.
+- Skyline Circuit (about 1.1 km) has a **36 m vertical loop** right after the start, **banked turns**, a **ramp with a gap** (hit it fast and boost; if you come up short, use your double jump) and a **ceiling run**: the road rolls upside down and stays inverted for about 30 m, so you drive along the ceiling, then rolls back round (360° in total). While your wheels are on the road, gravity pulls you toward the road surface, so you stay on through the loop and corkscrew. In the air, normal gravity takes over again.
 - **Boost pads** (orange chevrons) refill 40 boost. Boost also recharges slowly while your wheels are on the ground.
 - If you fall off the track or get stuck, press **R** to respawn. A fall respawns you automatically. You respawn rolling, and before the ramp you get a run-up.
 - When you finish, the autopilot drives your car while the AI finish. Then the results appear: **Race Again** or **Main Menu**.
