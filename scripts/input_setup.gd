@@ -80,6 +80,13 @@ const SHARED_OK := [["accelerate", "pitch_down"], ["brake", "pitch_up"],
 static var _defaults := {}   ## action -> {"k0", "k1", "p"} as dictionaries (or null)
 
 
+## Gamepad stick dead spot for the driving actions (Profile.move_deadzone).
+static func apply_deadzones() -> void:
+	for a in ["accelerate", "brake", "steer_left", "steer_right", "pitch_up", "pitch_down"]:
+		if InputMap.has_action(a):
+			InputMap.action_set_deadzone(a, maxf(0.05, Profile.move_deadzone))
+
+
 ## Captures the defaults, then applies the player's saved bindings.
 static func apply_saved() -> void:
 	if _defaults.is_empty():
@@ -88,6 +95,7 @@ static func apply_saved() -> void:
 	for action in Profile.key_bindings:
 		if _defaults.has(action):
 			_write(action, Profile.key_bindings[action])
+	apply_deadzones()
 
 
 ## Current binding of one action as {"k0", "k1", "p"} (dictionaries or null).

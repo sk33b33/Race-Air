@@ -48,6 +48,12 @@ signal respawned                ## teleported back onto the track
 @export var air_roll_rate := 6.0
 @export var air_response := 10.0
 @export var air_idle_damp := 1.2
+# --- Flips (second jump with a direction) ------------------------------------
+@export var flip_time := 0.6            ## s for one full rotation
+@export var flip_push := 6.5            ## m/s added in the flip direction
+@export var flip_lift := 2.0            ## m/s upward (falling speed is cancelled)
+# --- Demolition -------------------------------------------------------------
+@export var supersonic_speed := 55.0    ## m/s (~198 km/h): above this a hit demolishes
 
 const WHEEL_MOUNTS := [
 	Vector3(-0.95, -0.2, -1.35), Vector3(0.95, -0.2, -1.35),
@@ -67,6 +73,7 @@ var in_pitch := 0.0     ## -1..1 (+ = nose up)
 var in_roll := 0.0      ## -1..1 (+ = roll right)
 var in_boost := false
 var in_drift := false
+var in_flip := Vector2.ZERO  ## second-jump flip direction (x = right, y = forward); zero = double jump
 var jump_queued := false
 var reset_requested := false
 
@@ -83,6 +90,10 @@ var turtle_timer := 0.0
 var jumps_done := 0          ## stats, used by tests
 var visual_velocity := Vector3.INF  ## replays: velocity for visuals while the body is frozen
 var double_jumps_done := 0
+var flips_done := 0
+var demolished := false      ## exploded, waiting to respawn (race manager)
+var _flip_timer := 0.0
+var _flip_rate := Vector3.ZERO   ## local angular velocity held during a flip
 
 # Race bookkeeping (owned by the race manager)
 var track_index := 0
@@ -314,6 +325,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		av += (tilt_target - tilt) * minf(1.0, 30.0 * dt)
 		if wheels_on == 0:
 			air_time += dt
+	elif wheels_on == 0 and _flip_timer > 0.0:
+		# Flip in progress: hold the flip rotation, no air control.
+		_prev_ground_n = _last_ground_n
+		air_time += dt
+		_flip_timer -= dt
+		av = b * _flip_rate
 	elif wheels_on == 0:
 		_prev_ground_n = _last_ground_n
 		air_time += dt
@@ -329,6 +346,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			else:
 				lav[axis] = lerpf(lav[axis], tgt[axis], k)
 		av = b * lav
+	if grounded:
+		_flip_timer = 0.0
 	_was_grounded = grounded
 
 	# --- Boost ----------------------------------------------------------------
@@ -352,6 +371,22 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 				air_jump_available = true
 				jumps_done += 1
 				jumped.emit(false)
+			elif not grounded and air_jump_available and in_flip.length() > 0.01:
+				# Flip: one full turn toward the stick direction (forward =
+				# front flip, back = back flip, sideways = side flip) with a
+				# push that way. Falling speed is cancelled, like a dodge.
+				var d := in_flip.normalized()
+				var push := fwd * d.y + b.x * d.x
+				push.y = 0.0
+				push = push.normalized() if push.length() > 0.1 else Vector3.ZERO
+				v.y = maxf(v.y, 0.0) + flip_lift
+				v += push * flip_push
+				_flip_rate = Vector3(-d.y, 0.0, -d.x) * (TAU / flip_time)
+				_flip_timer = flip_time
+				air_jump_available = false
+				_since_ground = stick_time
+				flips_done += 1
+				jumped.emit(true)
 			elif not grounded and air_jump_available:
 				var dir := up + Vector3.UP
 				dir = Vector3.UP if dir.length() < 0.3 else dir.normalized()

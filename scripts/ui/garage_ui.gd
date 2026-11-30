@@ -783,6 +783,22 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			keys.pressed.connect(func(): customize_keys.emit())
 			kb.add_child(keys)
 			v.add_child(Neon.card_root(kb))
+			var st := Neon.card("STICK", "◎", Neon.AMBER)
+			var md := Neon.slider_row("Movement dead spot", Neon.AMBER, 0.0, 0.6, 0.01, Profile.move_deadzone,
+					func(x): return "%d%%" % roundi(x * 100.0), func(x):
+						Profile.move_deadzone = x
+						InputSetup.apply_deadzones()
+						Profile.save_profile())
+			st.add_child(md)
+			_menu_pages["move_dz"] = md
+			var fd := Neon.slider_row("Flip dead spot", Neon.AMBER, 0.1, 0.95, 0.01, Profile.flip_deadzone,
+					func(x): return "%d%%" % roundi(x * 100.0), func(x):
+						Profile.flip_deadzone = x
+						Profile.save_profile())
+			st.add_child(fd)
+			_menu_pages["flip_dz"] = fd
+			st.add_child(_hint("Movement: how far the stick must move before the car steers or drives. Flip: how far you must push it on the second jump to flip instead of double jumping (forward = front flip, back = back flip, sideways = side flip)."))
+			v.add_child(Neon.card_root(st))
 			var t := Neon.card("TOUCH CONTROLS", "✚", Neon.LIME)
 			t.add_child(Neon.label("On-screen controls", 16, Neon.TEXT, false))
 			var modes := ["auto", "on", "off"]
@@ -804,7 +820,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 				toggle_menu()
 				customize_controls.emit())
 			t.add_child(cust)
-			t.add_child(_hint("TOUCH: stick steers, up = drive, down = brake · A boost · B jump · X + stick air roll · Y look back"))
+			t.add_child(_hint("TOUCH: stick steers, up = drive, down = brake · A boost · B jump (again with the stick pushed = flip) · X air roll left · Y look back. Add RL / RR (air roll left / right) or AR (hold + stick = free air roll) with CUSTOMIZE LAYOUT."))
 			v.add_child(Neon.card_root(t))
 			var tut := Neon.card("TUTORIAL", "?", Neon.PINK)
 			tut.add_child(_hint("A quick guided drive: steer, boost, jump, double jump and air roll."))
@@ -940,6 +956,8 @@ func refresh() -> void:
 	_sync_gfx_rows()
 	_sync_cam_rows()
 	Neon.set_slider(_menu_pages["vibration"], Profile.vibration)
+	Neon.set_slider(_menu_pages["move_dz"], Profile.move_deadzone)
+	Neon.set_slider(_menu_pages["flip_dz"], Profile.flip_deadzone)
 	(_menu_pages["guide"] as Label).text = InputSetup.guide_text()
 	if _name_edit.text != Profile.player_name and not _name_edit.has_focus():
 		_name_edit.text = Profile.player_name

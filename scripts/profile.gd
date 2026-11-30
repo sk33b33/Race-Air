@@ -20,6 +20,8 @@ static var track := 0                 ## Track.layout picked in the RACE tab
 static var mode := "race"             ## race / trial (time trial) / champ (championship)
 static var difficulty := 1            ## AI: 0 easy, 1 normal, 2 hard
 static var best_laps := {}            ## track index -> best lap time (s)
+static var move_deadzone := 0.15       ## stick dead spot for steering / driving (0..0.6)
+static var flip_deadzone := 0.5        ## stick push needed for a flip on the second jump
 static var vibration := 0.8           ## vibration / rumble strength, 0 = off
 static var tutorial_done := false     ## the first-race tutorial has been played or skipped
 static var music_volume := 0.8        ## 0..1
@@ -63,6 +65,8 @@ static func load_profile() -> void:
 	best_laps = cfg.get_value("stats", "best_laps", best_laps)
 	tutorial_done = cfg.get_value("profile", "tutorial_done", races > 0)
 	vibration = clampf(cfg.get_value("controls", "vibration", vibration), 0.0, 1.0)
+	move_deadzone = clampf(cfg.get_value("controls", "move_deadzone", move_deadzone), 0.0, 0.6)
+	flip_deadzone = clampf(cfg.get_value("controls", "flip_deadzone", flip_deadzone), 0.1, 0.95)
 	touch_mode = cfg.get_value("controls", "touch_mode", touch_mode)
 	music_volume = clampf(cfg.get_value("audio", "music", music_volume), 0.0, 1.0)
 	sfx_volume = clampf(cfg.get_value("audio", "sfx", sfx_volume), 0.0, 1.0)
@@ -98,6 +102,8 @@ static func save_profile() -> void:
 	cfg.set_value("stats", "best_laps", best_laps)
 	cfg.set_value("profile", "tutorial_done", tutorial_done)
 	cfg.set_value("controls", "vibration", vibration)
+	cfg.set_value("controls", "move_deadzone", move_deadzone)
+	cfg.set_value("controls", "flip_deadzone", flip_deadzone)
 	cfg.set_value("controls", "touch_mode", touch_mode)
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)

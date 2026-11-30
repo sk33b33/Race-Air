@@ -1210,15 +1210,31 @@ func _mech_step() -> void:
 		_mech["boost_used"] = _mech["boost_start"] - c.boost
 	else:
 		c.in_boost = false
-	if t > 6.0:
+	# Front flip: jump, then jump again with the stick forward.
+	c.in_flip = Vector2.ZERO
+	if t > 6.0 and not _mech.has("fj"):
+		_mech["fj"] = true
+		c.jump_queued = true
+	if t > 6.3 and not _mech.has("flip"):
+		_mech["flip"] = true
+		_mech["fwd_before"] = c.linear_velocity.dot(-c.global_transform.basis.z)
+		c.in_flip = Vector2(0, 1)
+		c.jump_queued = true
+	if t > 6.32 and t < 6.9 and c.flips_done > 0:
+		var lav := c.global_transform.basis.orthonormalized().transposed() * c.angular_velocity
+		_mech["flip_pitch"] = _mech.get("flip_pitch", 0.0) + lav.x * get_physics_process_delta_time()
+		_mech["fwd_after"] = maxf(_mech.get("fwd_after", -99.0), Vector3(c.linear_velocity.x, 0, c.linear_velocity.z).length())
+	if t > 8.5:
 		var ok_jump: bool = _mech.get("max_h", 0.0) > 1.5
 		var ok_dj: bool = _mech.get("vy_after_dj", 0.0) > _mech.get("vy_before_dj", 0.0) + 5.0 and c.double_jumps_done == 1
 		var ok_roll: bool = _mech.get("roll_rate", 0.0) < -3.0
 		var ok_boost: bool = _mech.get("boost_used", 0.0) > 5.0
 		print("[mechtest] ", _mech)
-		print("[mechtest] jump=%s double_jump=%s air_roll=%s boost=%s" % [ok_jump, ok_dj, ok_roll, ok_boost])
+		var ok_flip: bool = c.flips_done == 1 and _mech.get("flip_pitch", 0.0) < -TAU * 0.85 and _mech.get("fwd_after", 0.0) > _mech.get("fwd_before", 0.0) + 3.0
+		print("[mechtest] front flip: rotation=%.0f deg  forward %.1f -> %.1f m/s" % [rad_to_deg(_mech.get("flip_pitch", 0.0)), _mech.get("fwd_before", 0.0), _mech.get("fwd_after", 0.0)])
+		print("[mechtest] jump=%s double_jump=%s air_roll=%s boost=%s flip=%s" % [ok_jump, ok_dj, ok_roll, ok_boost, ok_flip])
 		print("[mechtest] largest air roll in one jump: %.0f degrees" % rad_to_deg(_max_roll))
-		get_tree().quit(0 if (ok_jump and ok_dj and ok_roll and ok_boost) else 1)
+		get_tree().quit(0 if (ok_jump and ok_dj and ok_roll and ok_boost and ok_flip) else 1)
 
 
 ## Pauses the game, waits for the frame to be drawn, saves it, then resumes
@@ -1429,7 +1445,14 @@ class TutorialBot extends RefCounted:
 					car.jump_queued = true
 				elif not car.grounded and car.air_jump_available and car.air_time > 0.25:
 					car.jump_queued = true
+			"flip":
+				car.in_flip = Vector2(0, 1)
+				if car.grounded and fmod(_t, 1.5) < dt * 1.5:
+					car.jump_queued = true
+				elif not car.grounded and car.air_jump_available and car.air_time > 0.25:
+					car.jump_queued = true
 			"roll":
+				car.in_flip = Vector2.ZERO
 				if car.grounded and fmod(_t, 1.5) < dt * 1.5:
 					car.jump_queued = true
 				car.in_roll = 1.0 if not car.grounded else 0.0

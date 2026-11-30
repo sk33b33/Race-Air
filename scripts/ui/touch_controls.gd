@@ -8,21 +8,23 @@ extends CanvasLayer
 ## stored in the Profile as fractions of the screen.
 ##
 ## Joystick: left/right steers; up accelerates (and noses down in the air);
-## down brakes / reverses (and noses up in the air).
+## down brakes / reverses (and noses up in the air). X = air roll left;
+## AR (addable) is free air roll: hold it and move the stick to roll.
 
 signal edit_finished
 
 const DEFS := {
 	"stick": {"label": "", "kind": "stick", "color": Neon.CYAN, "size": 112.0, "hint": "STEER / DRIVE"},
 	"y": {"label": "Y", "action": "look_back", "color": Neon.LIME, "size": 46.0, "hint": "LOOK BACK"},
-	"x": {"label": "X", "action": "air_roll_hold", "color": Neon.CYAN, "size": 46.0, "hint": "AIR ROLL"},
+	"x": {"label": "X", "action": "air_roll_left", "color": Neon.CYAN, "size": 46.0, "hint": "AIR ROLL LEFT"},
 	"b": {"label": "B", "action": "jump", "color": Neon.PINK, "size": 46.0, "hint": "JUMP"},
 	"a": {"label": "A", "action": "boost", "color": Neon.AMBER, "size": 46.0, "hint": "BOOST"},
 	"drift": {"label": "DR", "action": "drift", "color": Neon.VIOLET, "size": 38.0, "hint": "DRIFT"},
 	"reset": {"label": "R", "action": "reset", "color": Color(1, 0.35, 0.35), "size": 34.0, "hint": "RESET"},
 	"pause": {"label": "II", "action": "pause", "color": Color(0.85, 0.9, 1.0), "size": 30.0, "hint": "PAUSE"},
-	"roll_l": {"label": "<", "action": "air_roll_left", "color": Neon.CYAN, "size": 36.0, "hint": "ROLL LEFT"},
-	"roll_r": {"label": ">", "action": "air_roll_right", "color": Neon.CYAN, "size": 36.0, "hint": "ROLL RIGHT"},
+	"roll_l": {"label": "RL", "action": "air_roll_left", "color": Neon.CYAN, "size": 38.0, "hint": "AIR ROLL LEFT"},
+	"roll_r": {"label": "RR", "action": "air_roll_right", "color": Neon.CYAN, "size": 38.0, "hint": "AIR ROLL RIGHT"},
+	"free_roll": {"label": "AR", "action": "air_roll_hold", "color": Neon.VIOLET, "size": 40.0, "hint": "AIR ROLL (HOLD + STICK)"},
 }
 ## Default: joystick bottom-left; Y/X/B/A diamond bottom-right; small pause.
 const DEFAULT_LAYOUT := [
@@ -33,7 +35,6 @@ const DEFAULT_LAYOUT := [
 	{"id": "a", "x": 0.865, "y": 0.845},
 	{"id": "pause", "x": 0.5, "y": 0.075},
 ]
-const STICK_DEAD := 0.15
 const LONG_PRESS := 0.35        ## seconds held still before a control can be dragged
 const TAP_SLOP := 14.0          ## pixels a finger may wander and still count as a tap
 const STICK_ACTIONS := ["steer_left", "steer_right", "accelerate", "brake", "pitch_up", "pitch_down"]
@@ -254,8 +255,13 @@ func _update_stick(pos: Vector2) -> void:
 ## Maps the stick to the same actions the keyboard/pad use, with strength.
 func _apply_stick() -> void:
 	var v := _stick_vec
-	if v.length() < STICK_DEAD:
+	# Movement dead spot (☰ → Controls); outside it the strength is rescaled
+	# so it still starts from zero.
+	var dead := Profile.move_deadzone
+	if v.length() < dead:
 		v = Vector2.ZERO
+	else:
+		v = v.normalized() * clampf((v.length() - dead) / (1.0 - dead), 0.0, 1.0)
 	var strengths := {
 		"steer_left": maxf(-v.x, 0.0), "steer_right": maxf(v.x, 0.0),
 		"accelerate": maxf(-v.y, 0.0), "pitch_down": maxf(-v.y, 0.0),
