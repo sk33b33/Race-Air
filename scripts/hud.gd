@@ -34,6 +34,8 @@ var _speed_block: Control
 var _speedo: Speedometer
 var _fps: Label
 var _fps_t := 0.0
+var _mode := "race"
+var _trial_info := ""
 
 
 func _ready() -> void:
@@ -165,7 +167,7 @@ func _build_race() -> void:
 func update_race(player: Car, cars_by_place: Array, total: int, lap: int, max_laps: int, race_time: float, wrong_way: bool) -> void:
 	if player == null:
 		return
-	_pos_label.text = "%s / %d" % [ordinal(player.place), total]
+	_pos_label.text = "TIME TRIAL" if _mode == "trial" else "%s / %d" % [ordinal(player.place), total]
 	_lap_label.text = "LAP %d / %d" % [clampi(lap, 1, max_laps), max_laps]
 	_time_label.text = format_time(player.finish_time if player.finished else race_time)
 	var jump_status := "JUMP READY" if player.grounded else ("AIR JUMP READY" if player.air_jump_available else "AIR JUMP USED")
@@ -189,12 +191,38 @@ func update_race(player: Car, cars_by_place: Array, total: int, lap: int, max_la
 		if c.finished:
 			status = "  " + format_time(c.finish_time)
 		lines.append("%s%d. %s%s" % [mark, c.place, c.display_name, status])
-	_standings.text = "\n".join(lines)
+	_standings.text = _trial_info if _mode == "trial" else "\n".join(lines)
 	if wrong_way and _flash_time <= 0.0:
 		_flash.text = "WRONG WAY"
 		_flash.modulate.a = 1.0
 	elif _flash_time <= 0.0:
 		_flash.text = ""
+
+
+func set_mode(mode: String) -> void:
+	_mode = mode
+	_pos_label.add_theme_font_size_override("font_size", 44 if mode == "trial" else 64)
+
+
+func set_trial_info(text: String) -> void:
+	_trial_info = text
+
+
+## Time Trial results: every lap, the best one marked.
+func show_trial_results(lap_times: Array, best: float, new_best: bool) -> void:
+	_results.visible = true
+	_center.text = ""
+	var lines := []
+	var fastest := INF
+	for t in lap_times:
+		fastest = minf(fastest, t)
+	for k in lap_times.size():
+		lines.append("LAP %d    %s%s" % [k + 1, format_time(lap_times[k]), "   ★" if lap_times[k] == fastest else ""])
+	lines.append("")
+	lines.append("BEST EVER    %s" % format_time(best))
+	_results_list.text = "\n".join(lines)
+	_results_title.text = "NEW BEST LAP!" if new_best else "TIME TRIAL"
+	_again_btn.text = "GO AGAIN"
 
 
 func set_center(text: String, color := AMBER) -> void:
@@ -305,6 +333,7 @@ func show_results(cars_by_place: Array, player: Car, final: bool) -> void:
 		var who: String = c.display_name
 		lines.append("%s    %s    %s" % [ordinal(c.place), who, t])
 	_results_list.text = "\n".join(lines)
+	_again_btn.text = "RACE AGAIN"
 	if player != null:
 		_results_title.text = "YOU FINISHED %s" % ordinal(player.place).to_upper()
 	if final:

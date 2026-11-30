@@ -39,6 +39,12 @@ var countdown := 0.0
 var done_timer := 0.0
 var _last_count_shown := -1
 var _human_lap := 0
+var match_mode := "race"   ## race / trial / champ
+var ghost: Ghost
+var _lap_times: Array = []
+var _new_best := false
+var _trial_test := false
+var _trial_runs := 0
 var _human_sector := 0
 var _lap_start := 0.0
 
@@ -68,6 +74,8 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	_build_track(_wanted_layout())
+	ghost = Ghost.new()
+	add_child(ghost)
 	hud = Hud.new()
 	add_child(hud)
 	hud.restart_requested.connect(func(): start_match(num_players, laps))
@@ -106,7 +114,7 @@ func _ready() -> void:
 			Sound.ui("lock", -4.0))
 	var testing := false
 	for arg in OS.get_cmdline_user_args():
-		if arg in ["--autotest", "--mechtest"] or arg.begins_with("--shot="):
+		if arg in ["--autotest", "--mechtest", "--trialtest"] or arg.begins_with("--shot="):
 			testing = true
 	if testing and not "--menu" in OS.get_cmdline_user_args():
 		title.visible = false
@@ -118,6 +126,8 @@ func _ready() -> void:
 			_autotest = true
 		elif arg == "--mechtest":
 			_mechtest = true
+		elif arg == "--trialtest":
+			_trial_test = true
 		elif arg.begins_with("--shot="):
 			_shot_path = arg.substr(7)
 		elif arg.begins_with("--shot-time="):
@@ -163,6 +173,12 @@ func _ready() -> void:
 	elif _mechtest:
 		start_match(3, 1)
 		countdown = 0.01
+	elif _trial_test:
+		DirAccess.remove_absolute(Ghost.path_for(track.layout_id))
+		match_mode = "trial"
+		start_match(1, 2)
+		human.controller = AIController.new(track, 0.0, 1.0)
+		countdown = 0.7
 	elif _shot_path != "" and "--showcase" in OS.get_cmdline_user_args():
 		# All four roster cars side by side on the start straight.
 		start_match(4, 3, true)
@@ -178,8 +194,10 @@ func _ready() -> void:
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--laps="):
 				shot_laps = int(arg.substr(7))
+		if "--trial" in OS.get_cmdline_user_args():
+			match_mode = "trial"
 		start_match(4, shot_laps)
-		human.controller = AIController.new(track, 0.0, 1.0)
+		human.controller = AIController.new(track, 0.0, 0.93 if match_mode == "trial" else 1.0)
 		human.controller.force_drift = "--drift" in OS.get_cmdline_user_args()
 		camera.process_mode = Node.PROCESS_MODE_ALWAYS  # keeps framing while a capture pauses the game
 		if "--loopcam" in OS.get_cmdline_user_args():
@@ -234,6 +252,7 @@ func _on_race_requested() -> void:
 	garage.visible = false
 	showroom.deactivate()
 	showroom.visible = false
+	match_mode = Profile.mode
 	start_match(Profile.racers, Profile.laps)
 
 
@@ -282,7 +301,15 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	_clear_cars()
 	if track.layout_id != _wanted_layout():
 		_build_track(_wanted_layout())
-	num_players = clampi(p, 3, 4)
+	num_players = 1 if match_mode == "trial" else clampi(p, 3, 4)
+	_lap_times = []
+	_new_best = false
+	_lap_done_on_finish = false
+	ghost.clear_car()
+	ghost.load_best(track.layout_id)
+	if match_mode == "trial":
+		ghost.spawn_car()
+	hud.set_mode(match_mode)
 	laps = l
 	race_time = 0.0
 	done_timer = 0.0
@@ -324,7 +351,7 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 		car.display_name = "YOU" if is_player else (AI_NAMES[k] if k < AI_NAMES.size() else "AI %d" % k)
 		var row := k / 2
 		var start_idx := track.wrapi_idx(-6 - row * 5)
-		car.transform = track.spawn_transform(start_idx, lane_offsets[k], 0.9)
+		car.transform = track.spawn_transform(start_idx, 0.0 if match_mode == "trial" else lane_offsets[k], 0.9)
 		car.track_index = start_idx
 		car.safe_index = start_idx
 		car.progress = start_idx - track.count
@@ -363,7 +390,7 @@ func _physics_process(dt: float) -> void:
 	if _spin_at_start != 0.0 and _test_time > 0.5:
 		showroom.spin = _spin_at_start
 		_spin_at_start = 0.0
-	if _autotest or _mechtest or _shot_path != "":
+	if _autotest or _mechtest or _trial_test or _shot_path != "":
 		_run_tests(dt)
 	if state == State.TITLE or state == State.GARAGE:
 		return
@@ -399,6 +426,11 @@ func _physics_process(dt: float) -> void:
 		camera.look_back = Input.is_action_pressed("look_back") and human.controller is PlayerController
 		var lap := int(floor(human.progress / track.count)) + 1
 		_update_sector_split(lap)
+		if state == State.RACING and _human_lap >= 1:
+			ghost.record(race_time - _lap_start, human.global_transform)
+		if match_mode == "trial":
+			ghost.play(race_time - _lap_start if _human_lap >= 1 and state == State.RACING else -1.0)
+			hud.set_trial_info(_trial_info())
 		if lap != _human_lap and state == State.RACING and lap >= 2 and lap <= laps:
 			hud.flash("FINAL LAP" if lap == laps else "LAP %d" % lap)
 			Sound.sfx("final_lap" if lap == laps else "lap", null, -3.0)
@@ -419,12 +451,55 @@ func _update_sector_split(lap: int) -> void:
 		if pos >= scenery.sector_marks[k]:
 			sector = k
 	if lap != _human_lap:
+		if lap >= 2 and _human_lap >= 1:
+			_on_lap_done(race_time - _lap_start)
 		_lap_start = race_time
 		_human_sector = 0
+		ghost.start_lap()
+		ghost.restart_playback()
 	elif sector > _human_sector:
 		_human_sector = sector
-		hud.flash("SECTOR %d  ·  %s" % [sector + 1, Hud.format_time(race_time - _lap_start)], 1.4)
+		var t := race_time - _lap_start
+		ghost.record_split(t)
+		var text := "SECTOR %d  ·  %s" % [sector + 1, Hud.format_time(t)]
+		var g := ghost.best_split(sector)
+		if g > 0.0:
+			text += "  ·  %s%.2f" % ["+" if t >= g else "−", absf(t - g)]
+		hud.flash(text, 1.4)
 		Sound.ui("tick", -6.0, 1.5)
+
+
+var _lap_done_on_finish := false
+
+## A lap is complete: keep its time, save a new best lap and its ghost.
+func _on_lap_done(lap_time: float) -> void:
+	if _lap_done_on_finish:
+		return
+	_lap_times.append(lap_time)
+	var persist := not (_autotest or _mechtest or _shot_path != "")
+	var t := track.layout_id
+	var best := Profile.best_lap_for(t)
+	if best < 0.0 or lap_time < best:
+		if persist and not _trial_test:
+			Profile.best_laps[t] = lap_time
+			Profile.save_profile()
+		if best > 0.0:
+			_new_best = true
+			hud.flash("NEW BEST LAP  ·  %s" % Hud.format_time(lap_time), 2.0)
+	if persist:
+		ghost.finish_lap(lap_time, t, human.model_index)
+
+
+## Time Trial side panel: best and last lap, ghost gap.
+func _trial_info() -> String:
+	var lines := ["BEST  %s" % Hud.format_time(Profile.best_lap_for(track.layout_id))]
+	if not _lap_times.is_empty():
+		lines.append("LAST  %s" % Hud.format_time(_lap_times[-1]))
+	if ghost.has_best():
+		lines.append("GHOST  %s" % Hud.format_time(float(ghost.best["time"])))
+	else:
+		lines.append("GHOST  set a lap")
+	return "\n".join(lines)
 
 
 func _update_progress(car: Car) -> void:
@@ -501,7 +576,10 @@ func _check_finishes() -> void:
 			all_done = false
 	if state == State.DONE:
 		done_timer += get_physics_process_delta_time()
-		hud.show_results(_sorted_cars(), human, all_done or done_timer > FINISH_GRACE)
+		if match_mode == "trial":
+			hud.show_trial_results(_lap_times, Profile.best_lap_for(track.layout_id), _new_best)
+		else:
+			hud.show_results(_sorted_cars(), human, all_done or done_timer > FINISH_GRACE)
 		if all_done or done_timer > FINISH_GRACE:
 			_freeze_unfinished()
 	elif _autotest and all_done:
@@ -510,6 +588,17 @@ func _check_finishes() -> void:
 
 func _on_human_finished() -> void:
 	state = State.DONE
+	# The final lap ends here (the lap counter stops updating once done).
+	_on_lap_done(human.finish_time - _lap_start)
+	_lap_done_on_finish = true
+	ghost.clear_car()
+	if match_mode == "trial":
+		done_timer = 0.0
+		hud.paused_allowed = false
+		hud.set_center("FINISH!", Hud.PINK)
+		Sound.sfx("finish", null, -1.0)
+		human.controller = AIController.new(track, 0.0, 0.85)
+		return
 	if not _recorded and not (_autotest or _mechtest or _shot_path != ""):
 		_recorded = true
 		_update_places()
@@ -584,11 +673,40 @@ func _run_tests(dt: float) -> void:
 			get_tree().quit(0 if state == State.DONE else 1)
 	elif _mechtest:
 		_mech_step()
+	elif _trial_test:
+		_trial_test_step()
 	elif _shot_path != "" and _shot_at != "":
 		_triggered_shot(dt)
 	elif _shot_path != "":
 		if _test_time > _shot_time and not _capturing:
 			_capture(_shot_path, true)
+
+
+## Headless Time Trial check: an autopilot drives 2 laps; both laps must be
+## timed and saved as a ghost, then a second session must replay the ghost.
+func _trial_test_step() -> void:
+	if _trial_runs == 0 and state == State.DONE and done_timer > 0.5:
+		var ok := _lap_times.size() == 2 and FileAccess.file_exists(Ghost.path_for(track.layout_id))
+		print("[trial] laps=%s ghost_saved=%s" % [str(_lap_times.map(func(x): return snappedf(x, 0.01))), str(ok)])
+		_trial_runs = 1
+		_test_time = 0.0
+		start_match(1, 1)
+		human.controller = AIController.new(track, 0.0, 1.0)
+		countdown = 0.7
+		if not ok:
+			print("[trial] RESULT FAIL")
+			get_tree().quit(1)
+	elif _trial_runs == 1 and _test_time > 12.0:
+		var g := ghost._car
+		var shown := g != null and g.visible
+		var gap := g.global_position.distance_to(human.global_position) if shown else -1.0
+		print("[trial] ghost loaded=%s visible=%s distance_to_player=%.1f m" % [str(ghost.has_best()), str(shown), gap])
+		var ok := ghost.has_best() and shown and gap < 60.0
+		print("[trial] RESULT ", "PASS" if ok else "FAIL")
+		get_tree().quit(0 if ok else 1)
+	elif _test_time > 240.0:
+		print("[trial] RESULT FAIL (timeout)")
+		get_tree().quit(1)
 
 
 func _mech_step() -> void:
