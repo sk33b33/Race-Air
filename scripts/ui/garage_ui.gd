@@ -22,6 +22,8 @@ const SWATCHES := [
 	Color(0.1, 0.6, 1.0), Color(0.1, 0.9, 1.0), Color(0.45, 1.0, 0.35), Color(1.0, 0.62, 0.1),
 	Color(1.0, 0.3, 0.75), Color(0.6, 0.4, 1.0), Color(1.0, 0.18, 0.2), Color(0.95, 0.95, 1.0),
 	Color(0.12, 0.12, 0.14), Color(1.0, 0.9, 0.2)]
+## Paints earned with achievements: [colour, achievement id].
+const UNLOCK_PAINTS := [[Color(0.93, 0.9, 0.86), "no_boost_win"], [Color(1.0, 0.42, 0.25), "big_air"], [Color(0.85, 0.66, 0.22), "hard_win"]]
 const STAT_KEYS := [["speed", "TOP SPEED", Neon.CYAN], ["accel", "ACCEL", Neon.LIME],
 	["handling", "HANDLING", Neon.PINK], ["boost", "BOOST", Neon.AMBER], ["air", "AIR CONTROL", Neon.VIOLET]]
 const MENU_W := 460.0
@@ -194,7 +196,9 @@ func _build_setup_page() -> Control:
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	v.add_child(grid)
-	for c in SWATCHES:
+	for idx in SWATCHES.size() + UNLOCK_PAINTS.size():
+		var c: Color = SWATCHES[idx] if idx < SWATCHES.size() else UNLOCK_PAINTS[idx - SWATCHES.size()][0]
+		var need: String = "" if idx < SWATCHES.size() else UNLOCK_PAINTS[idx - SWATCHES.size()][1]
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(62, 62)
 		var normal := Neon.glass(c, 0.6, 12, 6)
@@ -206,8 +210,13 @@ func _build_setup_page() -> Control:
 		b.add_theme_stylebox_override("pressed", hover)
 		b.add_theme_stylebox_override("focus", hover)
 		b.pressed.connect(func():
+			if need != "" and not Achievements.is_done(need):
+				Sound.ui("tick")
+				return
 			Sound.ui("confirm")
 			paint_picked.emit(c))
+		b.set_meta("need", need)
+		b.set_meta("color", c)
 		grid.add_child(b)
 		_swatch_buttons.append(b)
 	var note := Neon.label("Paint is saved per car. Rivals keep their own colours.", 15, Neon.DIM, false)
@@ -642,6 +651,14 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			c.add_child(grid)
 			c.add_child(_hint("Tap your name above to change it."))
 			v.add_child(Neon.card_root(c))
+			var ac := Neon.card("ACHIEVEMENTS", "★", Neon.AMBER)
+			var al := Neon.label("", 15, Neon.TEXT, false)
+			al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			al.custom_minimum_size.x = MENU_TEXT_W
+			ac.add_child(al)
+			_menu_pages["achievements"] = al
+			_menu_pages["ach_card"] = ac
+			v.add_child(Neon.card_root(ac))
 		"GRAPHICS":
 			var q := Neon.card("QUALITY PRESET", "◈", Neon.CYAN)
 			_preset_row = Neon.segmented(["LOW", "MED", "HIGH", "CUSTOM"], 0, Neon.CYAN, func(i: int):
@@ -914,6 +931,11 @@ func refresh() -> void:
 	_profile_stats.text = "%d RACES  ·  %d WINS  ·  %d PODIUMS" % [Profile.races, Profile.wins, Profile.podiums]
 	for k in [["RACES", str(Profile.races)], ["WINS", str(Profile.wins)], ["PODIUMS", str(Profile.podiums)], ["BEST", best]]:
 		(_menu_pages["stat_" + k[0]] as Label).text = k[1]
+	var ach := []
+	for a in Achievements.LIST:
+		var done := Achievements.is_done(a["id"])
+		ach.append("%s  %s\n      %s%s" % ["✓" if done else "○", a["name"], a["desc"], ("  ·  " + String(a["reward"])) if a["reward"] != "" else ""])
+	(_menu_pages["achievements"] as Label).text = "%d / %d earned\n\n" % [Achievements.count_done(), Achievements.LIST.size()] + "\n".join(ach)
 	Neon.set_segmented(_menu_pages["touch_mode"], maxi(0, ["auto", "on", "off"].find(Profile.touch_mode)))
 	_sync_gfx_rows()
 	_sync_cam_rows()
@@ -925,9 +947,15 @@ func refresh() -> void:
 	var col := Profile.paint_for(car_index)
 	for i in _swatch_buttons.size():
 		var b := _swatch_buttons[i]
-		var picked: bool = SWATCHES[i].is_equal_approx(col)
+		var sw: Color = b.get_meta("color")
+		var need: String = b.get_meta("need")
+		var locked := need != "" and not Achievements.is_done(need)
+		b.text = "?" if locked else ""
+		b.modulate.a = 0.4 if locked else 1.0
+		b.tooltip_text = ("Unlock: " + String(Achievements.entry(need)["name"])) if locked else ""
+		var picked: bool = sw.is_equal_approx(col)
 		var sb: StyleBoxFlat = b.get_theme_stylebox("normal").duplicate()
-		sb.border_color = Color.WHITE if picked else Color(SWATCHES[i], 0.9)
+		sb.border_color = Color.WHITE if picked else Color(sw, 0.9)
 		sb.set_border_width_all(4 if picked else 2)
 		b.add_theme_stylebox_override("normal", sb)
 	_refresh_style_rows()

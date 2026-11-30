@@ -51,6 +51,9 @@ var podium: Podium
 var _podium_on := false
 var _champ_awarded := false
 var _champ_test := false
+var toast: Toast
+var _boosted_this_race := false
+var _roll_accum := 0.0
 var _intro_t := 0.0
 var _intro_skip := false
 var _intro_from := Vector3.ZERO
@@ -133,6 +136,11 @@ func _ready() -> void:
 	replay_ui.seek.connect(func(t: float): _replay_t = t)
 	photo = PhotoMode.new()
 	add_child(photo)
+	toast = Toast.new()
+	add_child(toast)
+	Achievements.on_unlocked = func(a: Dictionary):
+		toast.achievement(a)
+		garage.refresh()
 	photo.closed.connect(func():
 		if state == State.REPLAY:
 			replay_ui.visible = true
@@ -207,6 +215,8 @@ func _ready() -> void:
 				garage._select_tab(int(arg.substr(13)))
 			elif arg.begins_with("--spin="):
 				_spin_at_start = float(arg.substr(7))
+		if "--toast" in args:
+			toast.achievement(Achievements.entry("air_roll_pro"))
 		if "--touchedit" in args:
 			touch.start_edit()
 			touch._selected = "b"        # show the ✕ on one control
@@ -278,6 +288,12 @@ func _ready() -> void:
 			if arg.begins_with("--view-yaw="):
 				camera.view_yaw = deg_to_rad(float(arg.substr(11)))
 				camera.view_distance = -2.0
+
+
+## Static callbacks must not outlive this node (a lambda capturing it in a
+## static var crashes the engine at shutdown).
+func _exit_tree() -> void:
+	Achievements.on_unlocked = Callable()
 
 
 func _on_graphics_changed() -> void:
@@ -446,6 +462,8 @@ func _show_podium() -> void:
 			by_name[c.display_name] = c
 		order = Championship.standings(order.map(func(c): return c.display_name)).map(func(n): return by_name[n])
 		champion = order[0] == human
+		if champion and not _is_test():
+			Achievements.unlock("champion")
 	podium.show_podium(order, camera)
 	podium.show_trophy(champion or "--trophy" in OS.get_cmdline_user_args())
 	hud.set_results_side(true)
@@ -653,6 +671,8 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	podium.hide_podium()
 	_podium_on = false
 	_champ_awarded = false
+	_boosted_this_race = false
+	_roll_accum = 0.0
 	hud.set_results_side(false)
 
 	state = State.COUNTDOWN
@@ -713,6 +733,7 @@ func _physics_process(dt: float) -> void:
 	if human != null:
 		camera.look_back = Input.is_action_pressed("look_back") and human.controller is PlayerController
 		_haptics_tick(dt)
+		_achievement_tick(dt)
 		var lap := int(floor(human.progress / track.count)) + 1
 		_update_sector_split(lap)
 		if state == State.RACING and _human_lap >= 1:
@@ -778,6 +799,8 @@ func _on_lap_done(lap_time: float) -> void:
 		if persist and not _trial_test:
 			Profile.best_laps[t] = lap_time
 			Profile.save_profile()
+			if Profile.best_laps.size() >= Track.LAYOUT_NAMES.size():
+				Achievements.unlock("both_tracks")
 		if best > 0.0:
 			_new_best = true
 			hud.flash("NEW BEST LAP  ·  %s" % Hud.format_time(lap_time), 2.0)
@@ -788,6 +811,41 @@ func _on_lap_done(lap_time: float) -> void:
 var _hap_was_boosting := false
 var _hap_prev_vel := Vector3.ZERO
 var _hap_cool := 0.0
+
+## In-race achievement checks for the player (never in test runs).
+var _max_roll := 0.0   ## largest single-jump roll so far (tests print it)
+
+func _achievement_tick(dt: float) -> void:
+	if state != State.RACING:
+		return
+	var counts := not _is_test() and human.controller is PlayerController
+	if human.boosting:
+		_boosted_this_race = true
+	if human.wheels_on == 0:
+		# Roll = rotation about the car's own forward axis while airborne.
+		_roll_accum += human.angular_velocity.dot(human.global_transform.basis.z.normalized()) * dt
+		_max_roll = maxf(_max_roll, absf(_roll_accum))
+		if counts and absf(_roll_accum) >= TAU * 0.97:
+			Achievements.unlock("air_roll_pro")
+		if counts and human.air_time >= 3.0:
+			Achievements.unlock("big_air")
+	else:
+		_roll_accum = 0.0
+
+
+## Achievements decided when the player finishes a race.
+func _finish_achievements() -> void:
+	if _is_test() or match_mode == "tutorial":
+		return
+	if match_mode in ["race", "champ"] and human.place == 1:
+		Achievements.unlock("first_win")
+		if not _boosted_this_race:
+			Achievements.unlock("no_boost_win")
+		if _difficulty() == 2:
+			Achievements.unlock("hard_win")
+	if Profile.podiums >= 5:
+		Achievements.unlock("podium_5")
+
 
 ## Vibration for boost starts and hard knocks (landings / jumps / pads use
 ## the car's signals).
@@ -820,6 +878,7 @@ func _tutorial_tick(dt: float) -> void:
 					if not _tutorial_test:
 						Profile.tutorial_done = true
 						Profile.save_profile()
+						Achievements.unlock("tutorial")
 	hud.set_tutorial(tutorial.text() if state == State.RACING else "")
 	if _tutorial_end > 0.0 and race_time > _tutorial_end and not _tutorial_test:
 		_to_garage()
@@ -945,6 +1004,7 @@ func _on_human_finished() -> void:
 		_recorded = true
 		_update_places()
 		Profile.record_race(human.place, human.finish_time)
+		_finish_achievements()
 	done_timer = 0.0
 	hud.paused_allowed = false
 	hud.set_center("FINISH!", Hud.PINK)
@@ -1157,6 +1217,7 @@ func _mech_step() -> void:
 		var ok_boost: bool = _mech.get("boost_used", 0.0) > 5.0
 		print("[mechtest] ", _mech)
 		print("[mechtest] jump=%s double_jump=%s air_roll=%s boost=%s" % [ok_jump, ok_dj, ok_roll, ok_boost])
+		print("[mechtest] largest air roll in one jump: %.0f degrees" % rad_to_deg(_max_roll))
 		get_tree().quit(0 if (ok_jump and ok_dj and ok_roll and ok_boost) else 1)
 
 

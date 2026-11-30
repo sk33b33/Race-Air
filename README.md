@@ -77,20 +77,33 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 - **Showroom carousel:** all four cars sit on a floating neon turntable. **Swipe or drag** left/right to spin it. It keeps its momentum, friction slows it, and once it's slow enough the nearest car glides into the centre and locks. ◀ ▶, the arrow keys or the d-pad step one car at a time.
 - **Tabs** (translucent neon tiles):
   - **SHOWROOM** shows the car's name and performance tiles: top speed, acceleration, handling, boost and air control. The cars differ slightly but are balanced.
-  - **CAR SETUP** has paint swatches that repaint the car live, saved per car.
-  - **RACE** sets 3 or 4 racers and 1–9 laps.
+  - **CAR SETUP** has paint swatches plus **rims**, **underglow** and **boost flame** colours, all applied live and saved per car. Dimmed "?" options unlock with achievements.
+  - **RACE** picks the **mode** (Race / Time Trial / Championship), the **track**, the **AI difficulty** (Easy / Normal / Hard), 3 or 4 racers and 1–9 laps.
 - **RACE ▶** (or Enter / pad A) starts. You race the car in the centre, and the AIs take the other cars.
 - **☰ side menu** (or Esc / Start) slides out with:
   - a pilot header with your editable name and record,
   - **Profile**, **Graphics**, **Camera**, **Audio**, **Controls**, **Credits** and **Quit**, each expanding into neon cards with switches, segmented choices and sliders.
 - **Saving:** the profile, car choice, paints and race settings are saved locally in `user://profile.cfg`.
 
+## Modes and extras
+- **Tracks:** **Skyline Circuit** (loop, corkscrew, twin tunnels, jump gap) and **Spiral Heights** (a climbing 360° spiral that passes over its own entry, a big jump, a tunnel, rollercoaster hills and a banked hairpin).
+- **Race:** you against 2–3 AI. **AI difficulty** changes their engines, cornering, boost use and how hard they catch up.
+- **Time Trial:** solo against the clock. Your best lap per track is saved and replays as a see-through **ghost car**, and sector splits show how far ahead or behind the ghost you are.
+- **Championship:** four races that alternate the tracks, with points 10 · 6 · 3 · 1. Standings show after every race. In the final round the podium shows the championship top three, with a golden trophy if you win.
+- **Tutorial:** your first race is a guided drive (drive, steer, boost, jump, double jump, air roll) using your own buttons. PAUSE skips it, and you can replay it from ☰ → Controls.
+- **Minimap:** top right, with a dot for every car (and the ghost in Time Trial).
+- **Start and finish:** a camera flyover of the grid before the countdown (any input skips it), and a neon **podium** with confetti after the race.
+- **Replay:** press REPLAY on the results screen. Play/pause, 0.5×/1×/2×, scrub the timeline, follow any car, and switch the camera between AUTO, CHASE and trackside TV shots.
+- **Photo mode:** from the pause menu or a replay. Orbit the car by dragging, zoom (wheel or pinch), set the lens, hide the UI and **SAVE** a PNG to your Pictures folder (or the game's data folder).
+- **Vibration:** phones vibrate and gamepads rumble on landings, jumps, boosts and knocks. Set the strength (or off) in ☰ → Controls.
+- **Achievements:** nine goals, such as winning a race, a 360° air roll in one jump, 3 seconds of air, winning on Hard, or winning a championship. A banner slides in when you earn one, and the list is in ☰ → Profile. They unlock extra paints, rims, underglow and flame colours. Everything is earned by playing; nothing is for sale.
+
 ## How a match works
 - Pick your car and race settings in the garage.
-- After a 3‑2‑1 countdown, race around the circuit. Your place, lap, time, speed and boost show on the HUD.
+- After the flyover and a 3‑2‑1 countdown, race around the circuit. Your place, lap, time, speed and boost show on the HUD.
 - The track deck is **semi-translucent glass**, so you see the city below through it. Lane markings and edge lights stay solid.
 - Two **360° tunnels**: the launch tube after the start line and the landing tube after the jump. The road curls up into a closed glass pipe, and you can drive up the walls and right round the ceiling.
-- The circuit (about 1.1 km) has a **36 m vertical loop** right after the start, **banked turns**, a **ramp with a gap** (hit it fast and boost; if you come up short, use your double jump) and a **360° corkscrew** where you drive upside down. While your wheels are on the road, gravity pulls you toward the road surface, so you stay on through the loop and corkscrew. In the air, normal gravity takes over again.
+- Skyline Circuit (about 1.1 km) has a **36 m vertical loop** right after the start, **banked turns**, a **ramp with a gap** (hit it fast and boost; if you come up short, use your double jump) and a **360° corkscrew** where you drive upside down. While your wheels are on the road, gravity pulls you toward the road surface, so you stay on through the loop and corkscrew. In the air, normal gravity takes over again.
 - **Boost pads** (orange chevrons) refill 40 boost. Boost also recharges slowly while your wheels are on the ground.
 - If you fall off the track or get stuck, press **R** to respawn. A fall respawns you automatically. You respawn rolling, and before the ramp you get a run-up.
 - When you finish, the autopilot drives your car while the AI finish. Then the results appear: **Race Again** or **Main Menu**.
@@ -176,5 +189,10 @@ godot --headless --path . -- --mechtest   # verifies jump, double jump, air roll
 godot --headless --path . -- --autotest   # full 4-AI, 3-lap race; prints standings and exits 0 if everyone finishes
 godot --headless --path . -- --carouseltest  # garage carousel: flings lose energy, always lock onto a car, steps land right
 godot --headless --path . -- --tunneltest    # a car drives a full 360° round the tunnel with its wheels on the surface
+godot --headless --path . -- --autotest --track=1   # the same race on Spiral Heights (--difficulty=0..2 for AI level)
+godot --headless --path . -- --trialtest     # Time Trial: laps timed, ghost saved, then replayed next to the car
+godot --headless --path . -- --tutorialtest  # a scripted driver completes every tutorial step
+godot --headless --path . -- --replaytest    # AI race, then the whole replay plays back
+godot --headless --path . -- --champtest     # four-round all-AI championship with points and alternating tracks
 ```
 Screenshot helper (needs a display): `godot --path . -- --shot=out.png --shot-time=10` (add `--low` for Low graphics)
