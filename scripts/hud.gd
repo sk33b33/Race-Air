@@ -37,6 +37,7 @@ var _speedo: Speedometer
 var _fps: Label
 var _fps_t := 0.0
 var _mode := "race"
+var _results_row: BoxContainer
 var _minimap: Minimap
 var _tut_panel: PanelContainer
 var _tut_label: Label
@@ -341,6 +342,19 @@ func _on_pause_menu() -> void:
 	menu_requested.emit()
 
 
+## Podium: results panel moves to the right so the podium stays visible.
+func set_results_side(on: bool) -> void:
+	_results.anchor_left = 0.56 if on else 0.0
+	_results.offset_left = 0.0
+	_results.offset_right = -24.0 if on else 0.0
+	# Stack the buttons in a column so the panel fits the narrower space.
+	_results_row.vertical = on
+	for b in _results_row.get_children():
+		(b as Control).custom_minimum_size.x = 320.0 if on else 260.0
+	if on:
+		_race.visible = false
+
+
 ## Hides / restores the race HUD and pause panel around photo mode.
 func set_photo(on: bool, paused: bool) -> void:
 	_race.visible = not on
@@ -364,9 +378,10 @@ func _build_results() -> void:
 	v.add_child(_results_title)
 	_results_list = _label("", 30)
 	v.add_child(_results_list)
-	var row := HBoxContainer.new()
+	var row := BoxContainer.new()     # horizontal; stacked beside the podium
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 16)
+	_results_row = row
 	_again_btn = _button("RACE AGAIN")
 	_again_btn.pressed.connect(func(): restart_requested.emit())
 	var menu := _button("GARAGE")

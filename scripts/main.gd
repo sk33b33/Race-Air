@@ -9,7 +9,7 @@ extends Node3D
 ##   --shot=PATH  saves a screenshot a few seconds into the race, then quits
 ##   --low        start with LOW graphics quality
 
-enum State { TITLE, GARAGE, COUNTDOWN, RACING, DONE, REPLAY }
+enum State { TITLE, GARAGE, INTRO, COUNTDOWN, RACING, DONE, REPLAY }
 
 const AI_NAMES := ["VOLT", "NOVA", "RIFT", "BLAZE"]
 const FINISH_GRACE := 25.0  ## seconds the race keeps going for AIs after you finish
@@ -47,6 +47,13 @@ var _trial_test := false
 var _trial_runs := 0
 var tutorial: Tutorial
 var replay := Replay.new()
+var podium: Podium
+var _podium_on := false
+var _intro_t := 0.0
+var _intro_skip := false
+var _intro_from := Vector3.ZERO
+var _intro_mid := Vector3.ZERO
+var _intro_to := Vector3.ZERO
 var replay_ui: ReplayUI
 var photo: PhotoMode
 var _replay_t := 0.0
@@ -237,7 +244,7 @@ func _ready() -> void:
 				shot_laps = int(arg.substr(7))
 		if "--trial" in OS.get_cmdline_user_args():
 			match_mode = "trial"
-		if "--replayshot" in OS.get_cmdline_user_args():
+		if "--replayshot" in OS.get_cmdline_user_args() or "--podiumshot" in OS.get_cmdline_user_args():
 			start_match(4, 1, true)
 			camera.process_mode = Node.PROCESS_MODE_ALWAYS
 			return
@@ -324,6 +331,8 @@ func _on_tutorial_requested() -> void:
 func _start_replay() -> void:
 	if not replay.has_data():
 		return
+	podium.hide_podium()
+	hud.set_results_side(false)
 	state = State.REPLAY
 	get_tree().paused = false
 	replay.prepare()
@@ -352,6 +361,8 @@ func _exit_replay() -> void:
 	state = State.DONE
 	hud.show_race()
 	hud.paused_allowed = false
+	if _podium_on:
+		_show_podium()
 
 
 ## Plays the replay: poses the cars and runs the camera director.
@@ -391,6 +402,71 @@ func _replay_tick(dt: float) -> void:
 			camera.target = focus
 			camera.fov = Profile.cam_fov
 			camera.snap()
+
+
+## True for any headless test / screenshot run.
+func _is_test() -> bool:
+	return _autotest or _mechtest or _trial_test or _tutorial_test or _shot_path != ""
+
+
+func _show_podium() -> void:
+	_podium_on = true
+	podium.show_podium(_sorted_cars(), camera)
+	hud.set_results_side(true)
+	touch.hide_controls()
+
+
+# ------------------------------------------------------------------- intro --
+
+## Pre-race flyover: from high above the grid, swooping down to the chase
+## view behind the player's car. Any input skips it.
+func _begin_intro() -> void:
+	var focus: Car = human if human != null else cars[0]
+	state = State.INTRO
+	_intro_t = 0.0
+	_intro_skip = false
+	_intro_to = camera.global_position     # where the chase camera sits (after snap)
+	var i := focus.track_index
+	var f := track.fwd(i)
+	var r := track.right(i)
+	var g := focus.global_position
+	_intro_from = g + f * 70.0 + r * 28.0 + Vector3.UP * 38.0
+	_intro_mid = g + r * 22.0 + Vector3.UP * 12.0 - f * 6.0
+	camera.fixed = true
+	hud.flash("%s  ·  %s" % [Track.LAYOUT_NAMES[track.layout_id], "TIME TRIAL" if match_mode == "trial" else "%d LAPS" % laps], 3.6)
+	_intro_tick(0.0)
+
+
+const INTRO_TIME := 4.0
+
+func _intro_tick(dt: float) -> void:
+	_intro_t += dt
+	var focus: Car = human if human != null else cars[0]
+	var k := smoothstep(0.0, 1.0, clampf(_intro_t / INTRO_TIME, 0.0, 1.0))
+	# Quadratic Bezier from high and ahead, past the side, to the chase spot.
+	var a := _intro_from.lerp(_intro_mid, k)
+	var b := _intro_mid.lerp(_intro_to, k)
+	camera.global_position = a.lerp(b, k)
+	var look := (focus.global_position + track.fwd(focus.track_index) * 18.0).lerp(focus.global_position + Vector3.UP * 0.9, k)
+	camera.look_at(look, Vector3.UP)
+	camera.fov = lerpf(55.0, Profile.cam_fov, k)
+	if _intro_t >= INTRO_TIME or _intro_skip:
+		camera.fixed = false
+		camera.fov = Profile.cam_fov
+		camera.snap()
+		state = State.COUNTDOWN
+		countdown = 3.6
+
+
+func _input(event: InputEvent) -> void:
+	if state != State.INTRO:
+		return
+	if (event is InputEventKey and event.pressed and not event.echo) \
+			or (event is InputEventMouseButton and event.pressed) \
+			or (event is InputEventScreenTouch and event.pressed) \
+			or (event is InputEventJoypadButton and event.pressed):
+		_intro_skip = true
+		get_viewport().set_input_as_handled()
 
 
 func _clear_cars() -> void:
@@ -433,6 +509,12 @@ func _build_track(layout: int) -> void:
 	add_child(scenery)
 	scenery.build(track, world)
 	scenery.follow = camera
+	if podium != null:
+		remove_child(podium)
+		podium.queue_free()
+	podium = Podium.new()
+	add_child(podium)
+	podium.build(track)
 	Graphics.apply(get_tree())
 
 
@@ -528,10 +610,16 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	camera.fixed = false
 	replay_ui.close()
 	replay.begin(cars)
+	podium.hide_podium()
+	_podium_on = false
+	hud.set_results_side(false)
+
 	state = State.COUNTDOWN
 	countdown = 3.6
 	hud.show_race()
 	get_tree().paused = false
+	if (not _is_test() and match_mode != "tutorial") or "--intro" in OS.get_cmdline_user_args():
+		_begin_intro()
 
 
 # --------------------------------------------------------------------- loop --
@@ -549,6 +637,8 @@ func _physics_process(dt: float) -> void:
 	if state == State.REPLAY:
 		_replay_tick(dt)
 		return
+	if state == State.INTRO:
+		_intro_tick(dt)
 	if state != State.COUNTDOWN and race_time < 900.0:
 		replay.record(race_time)
 	for car in cars:
@@ -786,6 +876,8 @@ func _check_finishes() -> void:
 			hud.show_results(_sorted_cars(), human, all_done or done_timer > FINISH_GRACE)
 		if all_done or done_timer > FINISH_GRACE:
 			_freeze_unfinished()
+			if not _podium_on and match_mode in ["race", "champ"] and (not _is_test() or "--podiumshot" in OS.get_cmdline_user_args()):
+				_show_podium()
 	elif (_autotest or human == null) and all_done:
 		state = State.DONE
 
@@ -908,6 +1000,9 @@ func _run_tests(dt: float) -> void:
 			replay_ui._refresh()
 			_replay_t = replay.length * 0.35
 		elif state == State.REPLAY and _replay_t > replay.length * 0.35 + 1.0 and not _capturing:
+			_capture(_shot_path, true)
+	elif _shot_path != "" and "--podiumshot" in OS.get_cmdline_user_args():
+		if _podium_on and podium._t > 2.5 and not _capturing:
 			_capture(_shot_path, true)
 	elif _shot_path != "" and "--photoshot" in OS.get_cmdline_user_args():
 		if _test_time > _shot_time and not photo.visible:
