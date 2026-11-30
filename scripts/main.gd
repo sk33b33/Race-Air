@@ -49,6 +49,8 @@ var tutorial: Tutorial
 var replay := Replay.new()
 var podium: Podium
 var _podium_on := false
+var _champ_awarded := false
+var _champ_test := false
 var _intro_t := 0.0
 var _intro_skip := false
 var _intro_from := Vector3.ZERO
@@ -95,7 +97,7 @@ func _ready() -> void:
 	add_child(ghost)
 	hud = Hud.new()
 	add_child(hud)
-	hud.restart_requested.connect(func(): start_match(num_players, laps))
+	hud.restart_requested.connect(_on_restart)
 	hud.menu_requested.connect(_to_garage)
 	screen_fx = ScreenFx.new()
 	screen_fx.camera = camera
@@ -172,6 +174,9 @@ func _ready() -> void:
 			_trial_test = true
 		elif arg == "--tutorialtest":
 			_tutorial_test = true
+		elif arg == "--champtest":
+			_champ_test = true
+			_autotest = true
 		elif arg == "--replaytest":
 			_replay_test = true
 			_autotest = true
@@ -214,7 +219,11 @@ func _ready() -> void:
 				if arg.begins_with("--menu-page="):
 					garage._open_menu_page(arg.substr(12).to_upper())
 		return
-	if _autotest:
+	if _champ_test:
+		match_mode = "champ"
+		Championship.start()
+		start_match(4, 1, true)
+	elif _autotest:
 		print("[autotest] track samples=%d length=%.0fm gap=%d..%d loop=%s top=%d cork=%s mid=%d" % [track.count, track.count * Track.SPACING, track.gap_start, track.gap_end, track.loop_range, track.loop_top, track.cork_range, track.cork_mid])
 		start_match(4, 3, true)
 	elif _mechtest:
@@ -275,7 +284,18 @@ func _on_graphics_changed() -> void:
 	Graphics.apply(get_tree())
 
 
+## RACE AGAIN / NEXT RACE / NEW CHAMPIONSHIP from the results screen.
+func _on_restart() -> void:
+	if match_mode == "champ":
+		if Championship.is_last_race():
+			Championship.start()
+		else:
+			Championship.race_no += 1
+	start_match(num_players, laps, human == null and _is_test())
+
+
 func _to_garage() -> void:
+	Championship.stop()
 	if match_mode == "tutorial":
 		# Finished or skipped: don't force it again.
 		Profile.tutorial_done = true
@@ -319,6 +339,8 @@ func _on_race_requested() -> void:
 	match_mode = Profile.mode
 	if not Profile.tutorial_done and Profile.mode == "race":
 		match_mode = "tutorial"   # first race: learn the controls first
+	if match_mode == "champ":
+		Championship.start()
 	start_match(Profile.racers, Profile.laps)
 
 
@@ -415,7 +437,17 @@ func _is_test() -> bool:
 
 func _show_podium() -> void:
 	_podium_on = true
-	podium.show_podium(_sorted_cars(), camera)
+	var order := _sorted_cars()
+	var champion := false
+	if match_mode == "champ" and Championship.is_last_race():
+		# Final round: the podium shows the championship top three.
+		var by_name := {}
+		for c in cars:
+			by_name[c.display_name] = c
+		order = Championship.standings(order.map(func(c): return c.display_name)).map(func(n): return by_name[n])
+		champion = order[0] == human
+	podium.show_podium(order, camera)
+	podium.show_trophy(champion or "--trophy" in OS.get_cmdline_user_args())
 	hud.set_results_side(true)
 	touch.hide_controls()
 
@@ -487,6 +519,8 @@ func _clear_cars() -> void:
 func _wanted_layout() -> int:
 	if match_mode == "tutorial":
 		return 0
+	if match_mode == "champ" and Championship.active:
+		return Championship.track_for_race()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--track="):
 			return clampi(int(arg.substr(8)), 0, Track.LAYOUT_NAMES.size() - 1)
@@ -618,6 +652,7 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	replay.begin(cars)
 	podium.hide_podium()
 	_podium_on = false
+	_champ_awarded = false
 	hud.set_results_side(false)
 
 	state = State.COUNTDOWN
@@ -878,11 +913,16 @@ func _check_finishes() -> void:
 		done_timer += get_physics_process_delta_time()
 		if match_mode == "trial":
 			hud.show_trial_results(_lap_times, Profile.best_lap_for(track.layout_id), _new_best)
+		elif match_mode == "champ":
+			hud.show_champ_results(_sorted_cars(), human, _champ_awarded)
 		else:
 			hud.show_results(_sorted_cars(), human, all_done or done_timer > FINISH_GRACE)
 		if all_done or done_timer > FINISH_GRACE:
 			_freeze_unfinished()
-			if not _podium_on and match_mode in ["race", "champ"] and (not _is_test() or "--podiumshot" in OS.get_cmdline_user_args()):
+			if match_mode == "champ" and not _champ_awarded:
+				_champ_awarded = true
+				Championship.award(_sorted_cars().map(func(c): return c.display_name))
+			if not _podium_on and match_mode in ["race", "champ"] and (not _is_test() or "--podiumshot" in OS.get_cmdline_user_args() or _champ_test):
 				_show_podium()
 	elif (_autotest or human == null) and all_done:
 		state = State.DONE
@@ -967,6 +1007,9 @@ func _run_tests(dt: float) -> void:
 			for c in _sorted_cars():
 				parts.append("%s lap%.2f v=%d resp=%d" % [c.display_name, c.progress / track.count, int(c.speed_kmh()), c.respawns])
 			print("[autotest] t=%.0f  %s" % [race_time, " | ".join(parts)])
+		if _champ_test:
+			_champ_test_step()
+			return
 		if _replay_test and state == State.DONE:
 			_start_replay()
 			return
@@ -1020,6 +1063,27 @@ func _run_tests(dt: float) -> void:
 	elif _shot_path != "":
 		if _test_time > _shot_time and not _capturing:
 			_capture(_shot_path, true)
+
+
+## Headless championship check: four all-AI rounds, points awarded after
+## each, tracks alternate, and a champion at the end.
+func _champ_test_step() -> void:
+	if state == State.DONE and _champ_awarded and _podium_on:
+		var st := Championship.standings([])
+		print("[champ] race %d on %s  standings: %s" % [Championship.race_no + 1, Track.LAYOUT_NAMES[track.layout_id],
+				", ".join(st.map(func(n): return "%s %d" % [n, Championship.points[n]]))])
+		if Championship.is_last_race():
+			var total := 0
+			for n in Championship.points:
+				total += Championship.points[n]
+			var ok := total == 20 * Championship.RACES and st.size() == 4
+			print("[champ] RESULT ", "PASS" if ok else "FAIL")
+			get_tree().quit(0 if ok else 1)
+		else:
+			_on_restart()
+	elif _test_time > 1500.0:
+		print("[champ] RESULT FAIL (timeout)")
+		get_tree().quit(1)
 
 
 ## Headless Time Trial check: an autopilot drives 2 laps; both laps must be

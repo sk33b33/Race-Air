@@ -12,6 +12,7 @@ var _t := 0.0
 var _active := false
 var _confetti: GPUParticles3D
 var _hidden: Array = []
+var _trophy: Node3D
 
 
 func build(track: Track) -> void:
@@ -76,6 +77,10 @@ func build(track: Track) -> void:
 		num.outline_size = 0
 		num.position = Vector3(st[0], st[1] * 0.5, 2.25)
 		add_child(num)
+	_trophy = _make_trophy()
+	_trophy.position = Vector3(0, STEPS[0][1] + 3.6, 0)
+	_trophy.visible = false
+	add_child(_trophy)
 	_confetti = _make_confetti()
 	add_child(_confetti)
 	visible = false
@@ -88,6 +93,55 @@ func _glow(c: Color, e: float) -> StandardMaterial3D:
 	m.emission = c
 	m.emission_energy_multiplier = e
 	return m
+
+
+## A golden cup: base, stem, bowl and two handles (original shapes).
+func _make_trophy() -> Node3D:
+	var root := Node3D.new()
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(1.0, 0.78, 0.3)
+	gold.metallic = 1.0
+	gold.roughness = 0.18
+	gold.emission_enabled = true
+	gold.emission = Color(1.0, 0.7, 0.2)
+	gold.emission_energy_multiplier = 0.6
+	var parts := [
+		[CylinderMesh.new(), Vector3(0, 0.0, 0), [0.55, 0.65, 0.3]],     # base
+		[CylinderMesh.new(), Vector3(0, 0.45, 0), [0.1, 0.16, 0.6]],     # stem
+		[CylinderMesh.new(), Vector3(0, 1.15, 0), [0.75, 0.25, 0.9]],    # bowl
+	]
+	for pdef in parts:
+		var cm: CylinderMesh = pdef[0]
+		cm.top_radius = pdef[2][0]
+		cm.bottom_radius = pdef[2][1]
+		cm.height = pdef[2][2]
+		cm.radial_segments = 32
+		cm.material = gold
+		var mi := MeshInstance3D.new()
+		mi.mesh = cm
+		mi.position = pdef[1]
+		root.add_child(mi)
+	for side in [-1.0, 1.0]:
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.22
+		tm.outer_radius = 0.32
+		tm.material = gold
+		var h := MeshInstance3D.new()
+		h.mesh = tm
+		h.position = Vector3(0.78 * side, 1.2, 0)
+		h.rotation_degrees = Vector3(90, 0, 0)
+		root.add_child(h)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.8, 0.4)
+	light.light_energy = 3.0
+	light.omni_range = 8.0
+	light.position = Vector3(0, 1.5, 1.5)
+	root.add_child(light)
+	return root
+
+
+func show_trophy(on: bool) -> void:
+	_trophy.visible = on
 
 
 func _make_confetti() -> GPUParticles3D:
@@ -170,6 +224,7 @@ func hide_podium() -> void:
 	_active = false
 	visible = false
 	_confetti.emitting = false
+	_trophy.visible = false
 	for c in _hidden:
 		if is_instance_valid(c):
 			c.visible = true
@@ -192,5 +247,7 @@ func _process(delta: float) -> void:
 	# clear of the results panel on the right.
 	camera.look_at(global_transform * Vector3(0, 2.0, 0) + camera.global_transform.basis.x * 4.5, Vector3.UP)
 	camera.fov = 52.0
+	if _trophy.visible:
+		_trophy.rotate_y(delta * 0.8)
 	if _t > 6.0 and fmod(_t, 8.0) < delta:
 		_confetti.restart()

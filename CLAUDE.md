@@ -32,6 +32,7 @@ godot --headless --path . -- --carouseltest        # garage carousel physics mus
 godot --headless --path . -- --trialtest           # time trial: laps timed, ghost saved and replayed
 godot --headless --path . -- --tutorialtest        # scripted driver completes every tutorial step
 godot --headless --path . -- --replaytest          # AI race, then the whole replay plays back
+godot --headless --path . -- --champtest           # 4-round all-AI championship: points, alternating tracks
 godot --headless --path . -- --tunneltest          # a car must drive 360 degrees round the tunnel
 ```
 Never claim either check passed without running it.

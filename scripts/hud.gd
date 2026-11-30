@@ -253,6 +253,33 @@ func set_trial_info(text: String) -> void:
 	_trial_info = text
 
 
+## Championship results: this race with points earned, then the standings.
+func show_champ_results(cars_by_place: Array, player: Car, awarded: bool) -> void:
+	_results.visible = true
+	_center.text = ""
+	var lines := []
+	for c in cars_by_place:
+		var who: String = c.display_name
+		var pts := "+%d" % int(Championship.last_awarded.get(who, 0)) if awarded else ""
+		lines.append("%s  %s  %s  %s" % [ordinal(c.place), who, format_time(c.finish_time) if c.finished else "…", pts])
+	if awarded:
+		lines.append("")
+		lines.append("STANDINGS")
+		var st := Championship.standings(cars_by_place.map(func(c): return c.display_name))
+		for k in st.size():
+			lines.append("%d. %s   %d pts" % [k + 1, st[k], int(Championship.points[st[k]])])
+	_results_list.text = "\n".join(lines)
+	var last := Championship.is_last_race()
+	if awarded and last:
+		var st2 := Championship.standings(cars_by_place.map(func(c): return c.display_name))
+		var pos := st2.find("YOU") + 1
+		_results_title.text = "CHAMPION!" if pos == 1 else "CHAMPIONSHIP: %s" % ordinal(pos).to_upper()
+	else:
+		_results_title.text = "RACE %d / %d" % [Championship.race_no + 1, Championship.RACES]
+	_again_btn.text = "NEW SERIES" if last else "NEXT RACE"
+	_results_list.add_theme_font_size_override("font_size", 24)
+
+
 ## Time Trial results: every lap, the best one marked.
 func show_trial_results(lap_times: Array, best: float, new_best: bool) -> void:
 	_results.visible = true
@@ -405,6 +432,7 @@ func show_results(cars_by_place: Array, player: Car, final: bool) -> void:
 		lines.append("%s    %s    %s" % [ordinal(c.place), who, t])
 	_results_list.text = "\n".join(lines)
 	_again_btn.text = "RACE AGAIN"
+	_results_list.add_theme_font_size_override("font_size", 30)
 	if player != null:
 		_results_title.text = "YOU FINISHED %s" % ordinal(player.place).to_upper()
 	if final:
