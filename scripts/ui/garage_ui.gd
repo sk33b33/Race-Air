@@ -9,7 +9,7 @@ extends CanvasLayer
 signal race_requested
 signal nudge(direction: int)
 signal paint_picked(color: Color)
-signal graphics_changed(high: bool)
+signal graphics_changed
 signal effects_changed(enabled: bool)
 signal customize_controls
 
@@ -21,12 +21,12 @@ const SWATCHES := [
 	Color(0.12, 0.12, 0.14), Color(1.0, 0.9, 0.2)]
 const STAT_KEYS := [["speed", "TOP SPEED", Neon.CYAN], ["accel", "ACCEL", Neon.LIME],
 	["handling", "HANDLING", Neon.PINK], ["boost", "BOOST", Neon.AMBER], ["air", "AIR CONTROL", Neon.VIOLET]]
-const MENU_W := 400.0
+const MENU_W := 460.0
 const PANEL_TEXT_W := 400.0   ## wrap width for text in the right panel
-const MENU_TEXT_W := 330.0    ## wrap width for text in the side menu
+const MENU_TEXT_W := 360.0    ## wrap width for text in the side menu
 
 var car_index := 0
-var effects_on := true
+var effects_on := true   ## mirrors Profile.camera_fx
 
 var _root: Control
 var _tab_buttons: Array[Button] = []
@@ -48,9 +48,6 @@ var _menu_dim: ColorRect
 var _menu_open := false
 var _menu_pages := {}
 var _race_btn: Button
-var _gfx_btn: Button
-var _fx_btn: Button
-var _touch_btn: Button
 var _name_edit: LineEdit
 var _profile_stats: Label
 
@@ -65,6 +62,7 @@ func _ready() -> void:
 	_build_car_title()
 	_build_tab_panel()
 	_build_footer()
+	effects_on = Profile.camera_fx
 	_build_side_menu()
 	_select_tab(0)
 	# Buttons don't take keyboard focus: arrows/d-pad spin the carousel and
@@ -290,6 +288,24 @@ func _build_footer() -> void:
 
 
 # --------------------------------------------------------------- side menu --
+# Slide-out menu: glowing header with the pilot card, then a list of
+# icon-tagged sections that expand like an accordion. Settings are grouped
+# into titled cards with neon switches, segmented choices and sliders.
+
+const MENU_ITEMS := [
+	["PROFILE", "◆", "Pilot name and race record", Neon.PINK],
+	["GRAPHICS", "◈", "Quality, performance, effects, sky", Neon.CYAN],
+	["CAMERA", "◎", "Chase distance, height, field of view", Neon.AMBER],
+	["AUDIO", "♪", "Music and sound effects", Neon.VIOLET],
+	["CONTROLS", "✚", "Touch layout and button guide", Neon.LIME],
+	["CREDITS", "★", "Car models and licences", Neon.DIM],
+]
+
+var _gfx_rows := {}      ## setting key -> switch / slider / segmented row
+var _preset_row: HBoxContainer
+var _cam_rows := {}
+var _menu_buttons := {}
+
 
 func _build_side_menu() -> void:
 	_menu_dim = ColorRect.new()
@@ -301,35 +317,117 @@ func _build_side_menu() -> void:
 			toggle_menu())
 	_root.add_child(_menu_dim)
 
-	_menu_panel = Neon.panel(Neon.CYAN, 0.2, 0, 18)
+	_menu_panel = PanelContainer.new()
 	_menu_panel.add_theme_stylebox_override("panel", _menu_style())
 	Neon.place(_menu_panel, Control.PRESET_LEFT_WIDE, -MENU_W - 40, 0, -40, 0)
 	_root.add_child(_menu_panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 0)
+	_menu_panel.add_child(outer)
+	outer.add_child(_build_menu_header())
+
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_menu_panel.add_child(scroll)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right", "top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, 18 if side != "right" else 24)
+	scroll.add_child(pad)
+	outer.add_child(scroll)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(v)
+	pad.add_child(v)
+
+	for it in MENU_ITEMS:
+		var b := _menu_item(it[0], it[1], it[2], it[3])
+		v.add_child(b)
+		_menu_buttons[it[0]] = b
+		var page := _build_menu_page(it[0], it[3])
+		page.visible = false
+		v.add_child(page)
+		_menu_pages[it[0]] = page
+		b.pressed.connect(func(): _open_menu_page(it[0]))
+	var quit := _menu_item("QUIT GAME", "⏻", "Close Race Air", Color(1, 0.25, 0.3))
+	quit.pressed.connect(func(): get_tree().quit())
+	v.add_child(quit)
+	var ver := Neon.label("RACE AIR  ·  settings save automatically", 12, Color(Neon.DIM, 0.7), false)
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(ver)
+
+
+func _open_menu_page(id: String) -> void:
+	for it in MENU_ITEMS:
+		var k: String = it[0]
+		var open: bool = (k == id) and not _menu_pages[k].visible
+		_menu_pages[k].visible = open
+		(_menu_buttons[k].find_child("Chevron", true, false) as Label).text = "▾" if open else "▸"
+
+
+## Header: gradient glow banner, avatar ring with initials, name field.
+func _build_menu_header() -> Control:
+	var banner := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.03, 0.12, 0.9)
+	sb.border_width_bottom = 2
+	sb.border_color = Color(Neon.PINK, 0.9)
+	sb.shadow_color = Color(Neon.PINK, 0.35)
+	sb.shadow_size = 14
+	sb.set_content_margin_all(18)
+	sb.content_margin_top = 22
+	banner.add_theme_stylebox_override("panel", sb)
+	# Diagonal neon gradient behind the header content.
+	var grad := Gradient.new()
+	grad.set_color(0, Color(Neon.PINK, 0.35))
+	grad.set_color(1, Color(Neon.CYAN, 0.05))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(1, 1)
+	var bg := TextureRect.new()
+	bg.texture = gt
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_child(bg)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	banner.add_child(col)
+	var top := HBoxContainer.new()
+	col.add_child(top)
+	var title := Neon.label("PILOT MENU", 15, Neon.CYAN)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title)
+	var close := Neon.button("✕", Neon.PINK, 20, Vector2(46, 46))
+	close.focus_mode = Control.FOCUS_NONE
+	close.pressed.connect(toggle_menu)
+	top.add_child(close)
 
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
-	v.add_child(head)
-	var avatar := Neon.panel(Neon.PINK, 0.5, 40, 10)
-	avatar.custom_minimum_size = Vector2(72, 72)
-	var initials := Neon.label("P", 34, Color.WHITE)
+	head.add_theme_constant_override("separation", 14)
+	col.add_child(head)
+	var avatar := Neon.panel(Neon.PINK, 0.55, 44, 16)
+	var asb: StyleBoxFlat = avatar.get_theme_stylebox("panel").duplicate()
+	asb.set_border_width_all(3)
+	asb.border_color = Color.WHITE.lerp(Neon.PINK, 0.4)
+	avatar.add_theme_stylebox_override("panel", asb)
+	avatar.custom_minimum_size = Vector2(80, 80)
+	var initials := Neon.label("P", 38, Color.WHITE)
 	initials.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	initials.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	avatar.add_child(initials)
 	head.add_child(avatar)
 	var hv := VBoxContainer.new()
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.alignment = BoxContainer.ALIGNMENT_CENTER
 	head.add_child(hv)
 	_name_edit = LineEdit.new()
 	_name_edit.max_length = 14
-	_name_edit.add_theme_font_size_override("font_size", 24)
-	_name_edit.add_theme_stylebox_override("normal", Neon.glass(Neon.CYAN, 0.05, 8, 0, 1))
+	_name_edit.add_theme_font_size_override("font_size", 26)
+	_name_edit.add_theme_color_override("font_color", Color.WHITE)
+	_name_edit.add_theme_stylebox_override("normal", Neon.glass(Neon.CYAN, 0.0, 8, 0, 1))
 	_name_edit.add_theme_stylebox_override("focus", Neon.glass(Neon.CYAN, 0.15, 8, 8, 2))
 	_name_edit.text_changed.connect(func(t: String):
 		Profile.player_name = t.strip_edges().to_upper() if t.strip_edges() != "" else "PILOT"
@@ -337,116 +435,301 @@ func _build_side_menu() -> void:
 		Profile.save_profile()
 		_refresh_chip())
 	hv.add_child(_name_edit)
-	hv.add_child(Neon.label("PILOT PROFILE", 14, Neon.DIM, false))
+	_profile_stats = Neon.label("", 14, Neon.DIM, false)
+	hv.add_child(_profile_stats)
 	_menu_pages["initials"] = initials
+	return banner
 
-	var close := Neon.button("✕", Neon.PINK, 22, Vector2(52, 52))
-	close.pressed.connect(toggle_menu)
-	head.add_child(close)
 
-	var items := [["PROFILE", Neon.PINK], ["SETTINGS", Neon.CYAN], ["CONTROLS", Neon.LIME], ["CREDITS", Neon.VIOLET]]
-	for it in items:
-		var b := Neon.button(it[0], it[1], 22, Vector2(0, 58))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		v.add_child(b)
-		var page := _build_menu_page(it[0], it[1])
-		page.visible = false
-		v.add_child(page)
-		_menu_pages[it[0]] = page
-		b.pressed.connect(func():
-			for k in ["PROFILE", "SETTINGS", "CONTROLS", "CREDITS"]:
-				_menu_pages[k].visible = (k == it[0]) and not _menu_pages[k].visible)
-	var quit := Neon.button("QUIT GAME", Color(1, 0.25, 0.3), 22, Vector2(0, 58))
-	quit.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	quit.pressed.connect(func(): get_tree().quit())
-	v.add_child(quit)
+## Menu entry: accent bar, icon badge, title + subtitle, chevron.
+func _menu_item(title: String, icon: String, sub: String, color: Color) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, 70)
+	b.focus_mode = Control.FOCUS_NONE
+	var normal := Neon.glass(color, 0.02, 10, 4, 1)
+	normal.border_color = Color(color, 0.45)
+	normal.border_width_left = 5
+	normal.border_color = Color(color, 0.5)
+	var hover := Neon.glass(color, 0.18, 10, 12, 1)
+	hover.border_width_left = 5
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", hover)
+	b.add_theme_stylebox_override("hover_pressed", hover)
+	b.pressed.connect(func(): Sound.ui("click"))
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 16
+	h.offset_right = -14
+	h.add_theme_constant_override("separation", 14)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	var badge := PanelContainer.new()
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(color, 0.22)
+	bsb.border_color = color
+	bsb.set_border_width_all(2)
+	bsb.set_corner_radius_all(21)
+	bsb.shadow_color = Color(color, 0.5)
+	bsb.shadow_size = 6
+	badge.add_theme_stylebox_override("panel", bsb)
+	badge.custom_minimum_size = Vector2(42, 42)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := Neon.label(icon, 20, Color.WHITE)
+	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ic.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_child(ic)
+	h.add_child(badge)
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	tv.add_theme_constant_override("separation", 0)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tv.add_child(Neon.label(title, 20, color.lightened(0.25)))
+	tv.add_child(Neon.label(sub, 13, Neon.DIM, false))
+	h.add_child(tv)
+	var chev := Neon.label("▸", 22, color)
+	chev.name = "Chevron"
+	chev.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(chev)
+	for c in h.get_children():
+		if c is Control:
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
 
 
 func _menu_style() -> StyleBoxFlat:
-	var sb := Neon.glass(Neon.CYAN, 0.25, 0, 22)
+	var sb := Neon.glass(Neon.CYAN, 0.3, 0, 26)
+	sb.bg_color = Color(0.02, 0.03, 0.07, 0.93)
 	sb.border_width_left = 0
 	sb.border_width_top = 0
 	sb.border_width_bottom = 0
-	sb.set_content_margin_all(22)
+	sb.border_width_right = 3
+	sb.set_content_margin_all(0)
 	return sb
 
 
+## A wrapping hint line for inside a card.
+func _hint(text: String) -> Label:
+	var n := Neon.label(text, 13, Neon.DIM, false)
+	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	n.custom_minimum_size.x = MENU_TEXT_W
+	return n
+
+
+## Sets a graphics value, saves and applies it live.
+func _gfx(key: String, value) -> void:
+	Graphics.set_value(key, value)
+	_after_gfx()
+
+
+func _after_gfx() -> void:
+	Profile.save_profile()
+	graphics_changed.emit()
+	_sync_gfx_rows()
+
+
+func _gfx_switch(card: VBoxContainer, text: String, key: String, color: Color) -> void:
+	var row := Neon.switch_row(text, color, Graphics.get_value(key), func(on: bool): _gfx(key, on))
+	card.add_child(row)
+	_gfx_rows[key] = row
+
+
 func _build_menu_page(id: String, color: Color) -> Control:
-	var p := Neon.panel(color, 0.08, 10, 4)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	p.add_child(v)
 	match id:
 		"PROFILE":
-			_profile_stats = Neon.label("", 18, Neon.TEXT, false)
-			v.add_child(_profile_stats)
-		"SETTINGS":
-			_gfx_btn = Neon.button("", Neon.CYAN, 18, Vector2(0, 50))
-			_gfx_btn.pressed.connect(func():
-				Graphics.high_quality = not Graphics.high_quality
+			var c := Neon.card("RACE RECORD", "◆", Neon.PINK)
+			var grid := GridContainer.new()
+			grid.columns = 2
+			grid.add_theme_constant_override("h_separation", 8)
+			grid.add_theme_constant_override("v_separation", 8)
+			for k in [["RACES", Neon.CYAN], ["WINS", Neon.AMBER], ["PODIUMS", Neon.LIME], ["BEST", Neon.PINK]]:
+				var t := Neon.panel(k[1], 0.1, 10, 4)
+				t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var tv := VBoxContainer.new()
+				tv.add_theme_constant_override("separation", 0)
+				t.add_child(tv)
+				tv.add_child(Neon.label(k[0], 12, Neon.DIM, false))
+				var num := Neon.label("0", 24, Color.WHITE)
+				tv.add_child(num)
+				_menu_pages["stat_" + k[0]] = num
+				grid.add_child(t)
+			c.add_child(grid)
+			c.add_child(_hint("Tap your name above to change it."))
+			v.add_child(Neon.card_root(c))
+		"GRAPHICS":
+			var q := Neon.card("QUALITY PRESET", "◈", Neon.CYAN)
+			_preset_row = Neon.segmented(["LOW", "MED", "HIGH", "CUSTOM"], 0, Neon.CYAN, func(i: int):
+				if i < 3:
+					Graphics.set_preset(["low", "medium", "high"][i])
+					_after_gfx()
+				else:
+					_sync_gfx_rows())
+			q.add_child(_preset_row)
+			q.add_child(_hint("LOW is best for phones. Any change below switches to CUSTOM."))
+			v.add_child(Neon.card_root(q))
+
+			var p := Neon.card("PERFORMANCE", "⚡", Neon.LIME)
+			var sc := Neon.slider_row("Render resolution", Neon.LIME, 0.5, 1.0, 0.05,
+					Graphics.get_value("render_scale"), func(x): return "%d%%" % roundi(x * 100.0),
+					func(x): _gfx("render_scale", x))
+			p.add_child(sc)
+			_gfx_rows["render_scale"] = sc
+			p.add_child(Neon.label("Frame rate limit", 16, Neon.TEXT, false))
+			var fps := Neon.segmented(["30", "60", "MAX"], 1, Neon.LIME, func(i: int):
+				_gfx("fps_limit", [30, 60, 0][i]))
+			p.add_child(fps)
+			_gfx_rows["fps_limit"] = fps
+			p.add_child(Neon.label("Anti-aliasing (MSAA)", 16, Neon.TEXT, false))
+			var aa := Neon.segmented(["OFF", "2×", "4×"], 0, Neon.LIME, func(i: int):
+				_gfx("msaa", [0, 2, 4][i]))
+			p.add_child(aa)
+			_gfx_rows["msaa"] = aa
+			var fps_sw := Neon.switch_row("Show FPS counter", Neon.LIME, Graphics.show_fps, func(on: bool):
+				Graphics.show_fps = on
 				Profile.save_profile()
-				graphics_changed.emit(Graphics.high_quality)
-				refresh())
-			v.add_child(_gfx_btn)
-			_fx_btn = Neon.button("", Neon.CYAN, 18, Vector2(0, 50))
-			_fx_btn.pressed.connect(func():
-				effects_on = not effects_on
-				effects_changed.emit(effects_on)
-				refresh())
-			v.add_child(_fx_btn)
-			_touch_btn = Neon.button("", Neon.LIME, 18, Vector2(0, 50))
-			_touch_btn.pressed.connect(func():
-				var modes := ["auto", "on", "off"]
-				Profile.touch_mode = modes[(modes.find(Profile.touch_mode) + 1) % modes.size()]
+				graphics_changed.emit())
+			p.add_child(fps_sw)
+			_gfx_rows["show_fps"] = fps_sw
+			p.add_child(_hint("Lower resolution and a 30/60 cap are the biggest wins if the game lags."))
+			v.add_child(Neon.card_root(p))
+
+			var e := Neon.card("EFFECTS", "✦", Neon.PINK)
+			_gfx_switch(e, "Bloom glow", "bloom", Neon.PINK)
+			var blur := Neon.slider_row("Distance blur", Neon.PINK, 0.0, 1.0, 0.05,
+					Graphics.get_value("blur"), func(x): return "OFF" if x < 0.01 else "%d%%" % roundi(x * 100.0),
+					func(x): _gfx("blur", x))
+			e.add_child(blur)
+			_gfx_rows["blur"] = blur
+			_gfx_switch(e, "Reflections", "reflections", Neon.PINK)
+			_gfx_switch(e, "Ambient occlusion", "ambient_occlusion", Neon.PINK)
+			_gfx_switch(e, "Volumetric fog", "fog", Neon.PINK)
+			e.add_child(Neon.label("Shadows", 16, Neon.TEXT, false))
+			var sh := Neon.segmented(["OFF", "LOW", "HIGH"], 0, Neon.PINK, func(i: int): _gfx("shadows", i))
+			e.add_child(sh)
+			_gfx_rows["shadows"] = sh
+			_gfx_switch(e, "Glass refraction", "refraction", Neon.PINK)
+			_gfx_switch(e, "Particles (boost, sparks)", "particles", Neon.PINK)
+			_gfx_switch(e, "Car lights & headlight beams", "car_lights", Neon.PINK)
+			_gfx_switch(e, "Track lamp lights", "lamp_lights", Neon.PINK)
+			_gfx_switch(e, "High detail (car interiors)", "detail", Neon.PINK)
+			e.add_child(_hint("High detail applies from the next race."))
+			v.add_child(Neon.card_root(e))
+
+			var b := Neon.card("BACKGROUND", "☾", Neon.VIOLET)
+			_gfx_switch(b, "Sky motion (aurora, shooting stars)", "sky_motion", Neon.VIOLET)
+			_gfx_switch(b, "Flying traffic", "traffic", Neon.VIOLET)
+			_gfx_switch(b, "Searchlights", "searchlights", Neon.VIOLET)
+			_gfx_switch(b, "Floating light motes", "motes", Neon.VIOLET)
+			v.add_child(Neon.card_root(b))
+		"CAMERA":
+			var c := Neon.card("CHASE CAMERA", "◎", Neon.AMBER)
+			var d := Neon.slider_row("Distance behind car", Neon.AMBER, 4.0, 16.0, 0.1, Profile.cam_distance,
+					func(x): return "%.1f m" % x, func(x):
+						Profile.cam_distance = x
+						Profile.save_profile())
+			c.add_child(d)
+			_cam_rows["distance"] = d
+			var hgt := Neon.slider_row("Height above car", Neon.AMBER, 1.0, 6.0, 0.1, Profile.cam_height,
+					func(x): return "%.1f m" % x, func(x):
+						Profile.cam_height = x
+						Profile.save_profile())
+			c.add_child(hgt)
+			_cam_rows["height"] = hgt
+			var f := Neon.slider_row("Field of view", Neon.AMBER, 55.0, 100.0, 1.0, Profile.cam_fov,
+					func(x): return "%d°" % roundi(x), func(x):
+						Profile.cam_fov = x
+						Profile.save_profile())
+			c.add_child(f)
+			_cam_rows["fov"] = f
+			var fx := Neon.switch_row("Camera FX (shake, speed FOV)", Neon.AMBER, Profile.camera_fx, func(on: bool):
+				Profile.camera_fx = on
+				effects_on = on
 				Profile.save_profile()
-				refresh())
-			v.add_child(_touch_btn)
-			var cust := Neon.button("CUSTOMIZE TOUCH CONTROLS", Neon.LIME, 18, Vector2(0, 50))
+				effects_changed.emit(on))
+			c.add_child(fx)
+			_cam_rows["fx"] = fx
+			var reset := Neon.button("RESET CAMERA", Neon.AMBER, 16, Vector2(0, 44))
+			reset.focus_mode = Control.FOCUS_NONE
+			reset.pressed.connect(func():
+				Profile.cam_distance = 7.8
+				Profile.cam_height = 2.7
+				Profile.cam_fov = 74.0
+				Profile.save_profile()
+				_sync_cam_rows())
+			c.add_child(reset)
+			v.add_child(Neon.card_root(c))
+		"AUDIO":
+			var c := Neon.card("VOLUME", "♪", Neon.VIOLET)
+			for row in [["Music", "music_volume"], ["Sound effects", "sfx_volume"]]:
+				var start: float = Profile.music_volume if row[1] == "music_volume" else Profile.sfx_volume
+				c.add_child(Neon.slider_row(row[0], Neon.VIOLET, 0.0, 1.0, 0.05, start,
+						func(x): return "%d%%" % roundi(x * 100.0), func(val: float):
+							if row[1] == "music_volume":
+								Profile.music_volume = val
+							else:
+								Profile.sfx_volume = val
+							Profile.save_profile()
+							if Sound.instance != null:
+								Sound.instance.apply_volumes()
+							Sound.ui("tick")))
+			v.add_child(Neon.card_root(c))
+		"CONTROLS":
+			var t := Neon.card("TOUCH CONTROLS", "✚", Neon.LIME)
+			t.add_child(Neon.label("On-screen controls", 16, Neon.TEXT, false))
+			var modes := ["auto", "on", "off"]
+			var tm := Neon.segmented(["AUTO", "ON", "OFF"], maxi(0, modes.find(Profile.touch_mode)), Neon.LIME, func(i: int):
+				Profile.touch_mode = modes[i]
+				Profile.save_profile())
+			t.add_child(tm)
+			_menu_pages["touch_mode"] = tm
+			var cust := Neon.button("CUSTOMIZE LAYOUT", Neon.LIME, 16, Vector2(0, 46))
 			cust.focus_mode = Control.FOCUS_NONE
 			cust.pressed.connect(func():
 				toggle_menu()
 				customize_controls.emit())
-			v.add_child(cust)
-			for row in [["MUSIC", "music_volume"], ["SOUND FX", "sfx_volume"]]:
-				var h := HBoxContainer.new()
-				h.add_theme_constant_override("separation", 10)
-				var l := Neon.label(row[0], 16, Neon.TEXT, false)
-				l.custom_minimum_size.x = 110
-				h.add_child(l)
-				var sl := HSlider.new()
-				sl.min_value = 0.0
-				sl.max_value = 1.0
-				sl.step = 0.05
-				sl.value = Profile.music_volume if row[1] == "music_volume" else Profile.sfx_volume
-				sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				sl.custom_minimum_size = Vector2(170, 32)
-				sl.value_changed.connect(func(val: float):
-					if row[1] == "music_volume":
-						Profile.music_volume = val
-					else:
-						Profile.sfx_volume = val
-					Profile.save_profile()
-					if Sound.instance != null:
-						Sound.instance.apply_volumes()
-					Sound.ui("tick"))
-				h.add_child(sl)
-				v.add_child(h)
-			var n := Neon.label("Low graphics turns off reflections, ambient occlusion, volumetric fog, shadows and car interiors. Changes apply to the next race for cars.", 14, Neon.DIM, false)
-			n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			n.custom_minimum_size.x = MENU_TEXT_W
-			v.add_child(n)
-		"CONTROLS":
-			var c := Neon.label(
-				"KEYBOARD\nW/S drive · A/D steer · SPACE jump\nSPACE in air = double jump\nSHIFT boost · Q/E air roll · W/S pitch in air\nALT+steer air roll · C look back\nCTRL drift · R reset · ESC pause\n\nGAMEPAD\nRT/LT drive · L-stick steer & pitch\nA jump · B boost · LB/RB air roll\nX drift · Y reset · START pause\n\nTOUCH\nStick: steer, up = drive, down = brake\nA boost · B jump · X+stick air roll · Y look back\nCustomize in Settings\n\nGARAGE\nSwipe or drag to spin · ◀ ▶ / arrows to step", 15, Neon.TEXT, false)
-			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			c.custom_minimum_size.x = MENU_TEXT_W
-			v.add_child(c)
+			t.add_child(cust)
+			v.add_child(Neon.card_root(t))
+			var g := Neon.card("BUTTON GUIDE", "⌨", Neon.CYAN)
+			g.add_child(_hint(
+				"TOUCH\nStick: steer, up = drive, down = brake\nA boost · B jump · X+stick air roll · Y look back\n\nKEYBOARD\nW/S drive · A/D steer · SPACE jump (again in air = double jump)\nSHIFT boost · Q/E air roll · W/S pitch in air\nC look back · CTRL drift · R reset · ESC pause\n\nGAMEPAD\nRT/LT drive · L-stick steer & pitch\nA jump · B boost · LB/RB air roll\nX drift · Y reset · START pause\n\nGARAGE\nSwipe or drag to spin · ◀ ▶ / arrows to step"))
+			v.add_child(Neon.card_root(g))
 		"CREDITS":
-			var c := Neon.label("Race Air: code, shaders, track, city and UI are original.\n\n" + "\n\n".join(_credit_lines()) + "\n\nFull details and licence terms in CREDITS.md. Not affiliated with any car manufacturer. Non-commercial build.", 14, Neon.TEXT, false)
-			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			c.custom_minimum_size.x = MENU_TEXT_W
-			v.add_child(c)
-	return p
+			var c := Neon.card("CREDITS", "★", Neon.VIOLET)
+			c.add_child(_hint("Race Air: code, shaders, track, city, audio and UI are original.\n\n" + "\n\n".join(_credit_lines()) + "\n\nFull details and licence terms in CREDITS.md. Not affiliated with any car manufacturer. Non-commercial build."))
+			v.add_child(Neon.card_root(c))
+	return v
+
+
+## Brings every graphics control in line with the current settings.
+func _sync_gfx_rows() -> void:
+	if _preset_row == null:
+		return
+	Neon.set_segmented(_preset_row, ["low", "medium", "high", "custom"].find(Graphics.preset))
+	for key in _gfx_rows:
+		var row: Control = _gfx_rows[key]
+		var val = Graphics.show_fps if key == "show_fps" else Graphics.get_value(key)
+		match key:
+			"render_scale", "blur":
+				Neon.set_slider(row, val)
+			"fps_limit":
+				Neon.set_segmented(row, {30: 0, 60: 1, 0: 2}.get(int(val), 2))
+			"msaa":
+				Neon.set_segmented(row, 2 if int(val) >= 4 else (1 if int(val) >= 2 else 0))
+			"shadows":
+				Neon.set_segmented(row, int(val))
+			_:
+				Neon.set_switch(row, bool(val))
+
+
+func _sync_cam_rows() -> void:
+	for k in ["distance", "height", "fov"]:
+		var val: float = {"distance": Profile.cam_distance, "height": Profile.cam_height, "fov": Profile.cam_fov}[k]
+		Neon.set_slider(_cam_rows[k], val)
+	Neon.set_switch(_cam_rows["fx"], Profile.camera_fx)
 
 
 func _credit_lines() -> Array:
@@ -508,11 +791,13 @@ func refresh() -> void:
 	for i in _racers_btns.size():
 		_racers_btns[i].button_pressed = (i + 3 == Profile.racers)
 	_laps_value.text = str(Profile.laps)
-	_gfx_btn.text = "GRAPHICS:  " + ("HIGH" if Graphics.high_quality else "LOW")
-	_fx_btn.text = "CAMERA FX:  " + ("ON" if effects_on else "OFF")
-	_touch_btn.text = "TOUCH CONTROLS:  " + String(Profile.touch_mode).to_upper()
 	var best := Hud.format_time(Profile.best_time) if Profile.best_time > 0.0 else "—"
-	_profile_stats.text = "RACES   %d\nWINS     %d\nPODIUMS  %d\nBEST RACE  %s" % [Profile.races, Profile.wins, Profile.podiums, best]
+	_profile_stats.text = "%d RACES  ·  %d WINS  ·  %d PODIUMS" % [Profile.races, Profile.wins, Profile.podiums]
+	for k in [["RACES", str(Profile.races)], ["WINS", str(Profile.wins)], ["PODIUMS", str(Profile.podiums)], ["BEST", best]]:
+		(_menu_pages["stat_" + k[0]] as Label).text = k[1]
+	Neon.set_segmented(_menu_pages["touch_mode"], maxi(0, ["auto", "on", "off"].find(Profile.touch_mode)))
+	_sync_gfx_rows()
+	_sync_cam_rows()
 	if _name_edit.text != Profile.player_name and not _name_edit.has_focus():
 		_name_edit.text = Profile.player_name
 		(_menu_pages["initials"] as Label).text = Profile.player_name.substr(0, 1)

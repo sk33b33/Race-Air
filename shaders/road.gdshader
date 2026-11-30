@@ -33,7 +33,12 @@ uniform float wet_amount : hint_range(0.0, 1.0) = 0.45;
 uniform vec3 stud_color : source_color = vec3(1.0, 0.85, 0.5);
 group_uniforms;
 
+// Build variant: with NO_REFRACTION defined (Graphics: glass refraction off)
+// there is no screen-texture read at all, so no full-screen copy is made;
+// the glass is ordinary alpha-blended instead (much cheaper on phones).
+#ifndef NO_REFRACTION
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+#endif
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -116,7 +121,11 @@ void fragment() {
 	// Refracted view of whatever is below the glass.
 	vec2 bend = nrm.xy * refraction + vt.xy * refraction * 0.3;
 	float blur = frost * (1.0 - wet * 0.8) + rubber * 2.0;
+#ifdef NO_REFRACTION
+	vec3 behind = vec3(0.0);
+#else
 	vec3 behind = textureLod(screen_tex, SCREEN_UV + bend, blur).rgb;
+#endif
 
 	// Circuit grid embedded circuit_depth below the surface (parallax).
 	vec2 deep = vec2(mx, y) - vt.xy / max(facing, 0.25) * circuit_depth;
@@ -140,5 +149,9 @@ void fragment() {
 			+ mix(edge_color, edge_color_b, sector) * chev * 0.9;
 	// The refracted background is drawn by the shader itself, so the deck
 	// can be fully opaque in the blend (no sorting artefacts).
-	ALPHA = 1.0;
+#ifdef NO_REFRACTION
+	ALPHA = clamp(0.72 + solid + rubber * 0.3, 0.0, 1.0);
+#else
+	ALPHA = 1.0;   // the shader draws what's behind itself (refraction)
+#endif
 }

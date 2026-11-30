@@ -58,7 +58,7 @@ func _ready() -> void:
 	sound = Sound.new()
 	add_child(sound)
 	if "--low" in OS.get_cmdline_user_args():
-		Graphics.high_quality = false
+		Graphics.set_preset("low")
 	world = WorldBuilder.new()
 	add_child(world)
 	world.build()
@@ -94,6 +94,7 @@ func _ready() -> void:
 	garage.customize_controls.connect(func(): touch.start_edit())
 	title = TitleScreen.new()
 	add_child(title)
+	Graphics.apply.call_deferred(get_tree())   # after every gfx node exists
 	title.entered.connect(func():
 		Sound.ui("enter", -2.0)
 		_to_garage())
@@ -149,8 +150,9 @@ func _ready() -> void:
 			touch._selected = "b"        # show the ✕ on one control
 		if "--sidemenu" in args:
 			garage.toggle_menu()
-			garage._menu_pages["PROFILE"].visible = true
-			garage._menu_pages["SETTINGS"].visible = true
+			for arg in args:
+				if arg.begins_with("--menu-page="):
+					garage._open_menu_page(arg.substr(12).to_upper())
 		return
 	if _autotest:
 		print("[autotest] track samples=%d length=%.0fm gap=%d..%d loop=%s top=%d cork=%s mid=%d" % [track.count, track.count * Track.SPACING, track.gap_start, track.gap_end, track.loop_range, track.loop_top, track.cork_range, track.cork_mid])
@@ -190,8 +192,8 @@ func _ready() -> void:
 				camera.view_distance = -2.0
 
 
-func _on_graphics_changed(_high: bool) -> void:
-	world.apply_quality()
+func _on_graphics_changed() -> void:
+	Graphics.apply(get_tree())
 
 
 func _to_garage() -> void:
@@ -201,7 +203,7 @@ func _to_garage() -> void:
 	title.visible = false
 	hud.hide_all()
 	touch.hide_controls()
-	camera.reduced_effects = not garage.effects_on
+	camera.reduced_effects = not Profile.camera_fx
 	showroom.visible = true
 	sound.music("menu")
 	showroom.activate(camera, Profile.car_index)
@@ -260,7 +262,7 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 		garage.visible = false
 	if title != null:
 		title.visible = false
-	camera.fov = 74.0
+	camera.fov = Profile.cam_fov
 	sound.music("race")
 	if not (_autotest or _mechtest):
 		touch.show_for_race()

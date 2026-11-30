@@ -21,6 +21,8 @@ group_uniforms aurora;
 uniform vec3 aurora_a : source_color = vec3(0.1, 0.9, 0.7);
 uniform vec3 aurora_b : source_color = vec3(0.7, 0.2, 1.0);
 uniform float aurora_strength = 0.35;
+group_uniforms motion;
+uniform bool animate = true;     // false: no aurora, shooting stars or twinkle (Graphics: sky animation)
 group_uniforms;
 
 float hash13(vec3 p) {
@@ -75,7 +77,7 @@ void sky() {
 		if (r > star_density) {
 			vec3 center = cell + 0.5 + (vec3(hash13(cell + 1.7), hash13(cell + 3.1), hash13(cell + 5.3)) - 0.5) * 0.6;
 			float dist = length(p - center);
-			float twinkle = AT_CUBEMAP_PASS ? 0.8 : 0.6 + 0.4 * sin(TIME * (1.0 + r * 4.0) + r * 60.0);
+			float twinkle = (AT_CUBEMAP_PASS || !animate) ? 0.8 : 0.6 + 0.4 * sin(TIME * (1.0 + r * 4.0) + r * 60.0);
 			float star = smoothstep(0.35, 0.0, dist) * twinkle * smoothstep(0.0, 0.15, h);
 			vec3 tint = mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.8, 0.9), hash13(cell + 9.0));
 			col += tint * star * star_brightness;
@@ -84,7 +86,7 @@ void sky() {
 
 	// Aurora: hanging curtains high in the sky that slowly sway. Animated
 	// only for the visible sky (not the lighting capture) to stay cheap.
-	if (h > 0.12 && !AT_CUBEMAP_PASS) {
+	if (animate && h > 0.12 && !AT_CUBEMAP_PASS) {
 		float az = atan(d.z, d.x);
 		float sway = fbm(vec3(az * 1.5, TIME * 0.03, 3.0));
 		float curtain = smoothstep(0.35, 0.0, abs(fract(az * 2.2 + sway * 0.8) - 0.5) * 2.0 - 0.15);
@@ -95,7 +97,7 @@ void sky() {
 	}
 
 	// Shooting star: one every few seconds across a random patch of sky.
-	if (h > 0.05 && !AT_CUBEMAP_PASS) {
+	if (animate && h > 0.05 && !AT_CUBEMAP_PASS) {
 		float slot = floor(TIME / 5.0);
 		float p = fract(TIME / 5.0) / 0.18;            // streak lasts ~0.9 s of each 5 s
 		if (p < 1.0) {

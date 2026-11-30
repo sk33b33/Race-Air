@@ -25,9 +25,23 @@ var _treads: Array[LightTrail] = []
 var _drift_sparks: Array[GPUParticles3D] = []
 var _brake_mat: StandardMaterial3D
 var _brake := 0.0
+var _fx_lights: Array[Node3D] = []   ## key light, underglow, headlight beams (Graphics: car lights)
+
+
+## Applies the current Graphics settings (called via the "gfx" group).
+func apply_graphics() -> void:
+	var lights: bool = Graphics.get_value("car_lights")
+	for n in _fx_lights:
+		n.visible = lights
+	var parts: bool = Graphics.get_value("particles")
+	for p in _boost_particles + _drift_sparks:
+		p.visible = parts
+	if _land_sparks != null:
+		_land_sparks.visible = parts
 
 
 func _ready() -> void:
+	add_to_group("gfx")
 	car.jumped.connect(_on_jumped)
 	car.landed.connect(_on_landed)
 	_build_body()
@@ -40,6 +54,7 @@ func _ready() -> void:
 	add_child(audio)
 	if not car.is_human:
 		_build_name_tag()
+	apply_graphics()
 
 
 # -------------------------------------------------------------------- body --
@@ -307,6 +322,7 @@ func _build_lights() -> void:
 	var under := OmniLight3D.new()
 	under.light_color = car.body_color
 	_under_light = under
+	_fx_lights.append(under)
 	# Soft key light riding above the car so bodies aren't lost on the dark,
 	# glassy track (every car on High, just yours on Low).
 	if Graphics.high_quality or car.is_human:
@@ -318,6 +334,7 @@ func _build_lights() -> void:
 		key.position = Vector3(0.6, _ground_y + 3.4, 0.8)
 		key.shadow_enabled = false
 		add_child(key)
+		_fx_lights.append(key)
 	under.light_energy = 2.2
 	under.omni_range = 4.5
 	under.position = Vector3(0, _ground_y + 0.3, 0)
@@ -482,6 +499,7 @@ func _build_lamp_fx() -> void:
 			# Cylinder axis is +Y: tip it forward (-Z) and slightly down.
 			beam.transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5 - 0.06), Vector3(side, _ground_y + 0.75, -2.2 - 11.0))
 			add_child(beam)
+			_fx_lights.append(beam)
 	_brake_mat = StandardMaterial3D.new()
 	_brake_mat.albedo_color = Color(1.0, 0.08, 0.1)
 	_brake_mat.emission_enabled = true

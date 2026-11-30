@@ -14,9 +14,13 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
 - **Track:** a road deck with panel detail, lane dashes and edge lights that pulse forward. Hex-pattern energy-glass barriers with neon tube rails, support pylons, holographic rings, and a lit underside you see when jumping the gap.
 - **World:** a procedural night sky with stars, nebula and a ringed planet. Below the track is a city skyline with randomly lit windows, blinking roof beacons and holo billboards, over a pulsing grid floor.
 - **Feel:** camera shake on jumps and landings, FOV kick and speed lines when going fast, and a boost glow at the screen edges.
-- **Menu toggles:**
-  - **GRAPHICS: HIGH/LOW**: Low turns off SSR, SSAO, volumetric fog and shadows, and cuts particle counts.
-  - **CAMERA FX: ON/OFF**: turns off shake, speed lines and FOV kick, if they make you motion-sick.
+- **Graphics settings** (☰ → **Graphics**, applied live, even mid-race):
+  - **Quality preset:** LOW / MED / HIGH, or CUSTOM once you change anything.
+  - **Performance:** render resolution (50–100 %), frame rate limit (30 / 60 / max), MSAA, FPS counter.
+  - **Effects:** bloom, distance blur slider, reflections, ambient occlusion, volumetric fog, shadows (off/low/high), glass refraction, particles, car lights and beams, track lamp lights, high detail.
+  - **Background:** sky motion (aurora, shooting stars, twinkle), flying traffic, searchlights, floating motes.
+  - If a phone lags, start with LOW, then lower the resolution or cap at 30/60 FPS. Glass refraction off avoids a full-screen copy every frame.
+- **Camera settings** (☰ → **Camera**): chase distance, height and field-of-view sliders, Camera FX (shake, speed lines, FOV kick) on/off, and reset.
 
 ## Sound and music
 All sound effects and both music tracks are **original**. They're synthesised from scratch by `tools/gen_audio.py`, which uses numpy and ffmpeg; no samples or third-party audio are used.
@@ -32,7 +36,7 @@ All sound effects and both music tracks are **original**. They're synthesised fr
   - AI cars are positional, so you hear rivals go past.
 - **Race:** countdown beeps and GO, lap and final-lap chimes, and a finish fanfare.
 - **UI:** button clicks, carousel ticks and a lock "clunk", menu whoosh, and the title-enter sound.
-- **Volume:** ☰ → Settings has **Music** and **Sound FX** sliders, saved in your profile.
+- **Volume:** ☰ → Audio has **Music** and **Sound FX** sliders, saved in your profile.
 
 To change or regenerate the audio, edit `tools/gen_audio.py` and run `python3 tools/gen_audio.py`. It writes to `assets/audio/`.
 
@@ -56,7 +60,7 @@ The project is set up for Android:
 - landscape orientation,
 - the Mobile renderer on phones,
 - ETC2/ASTC texture compression,
-- Low graphics by default on a first run,
+- the LOW graphics preset by default on a first run,
 - on-screen touch controls.
 
 To build an APK:
@@ -75,9 +79,8 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
   - **RACE** sets 3 or 4 racers and 1–9 laps.
 - **RACE ▶** (or Enter / pad A) starts. You race the car in the centre, and the AIs take the other cars.
 - **☰ side menu** (or Esc / Start) slides out with:
-  - **Profile:** editable pilot name, plus races, wins, podiums and best time.
-  - **Settings:** graphics High/Low and camera effects.
-  - **Controls**, **Credits** and **Quit**.
+  - a pilot header with your editable name and record,
+  - **Profile**, **Graphics**, **Camera**, **Audio**, **Controls**, **Credits** and **Quit**, each expanding into neon cards with switches, segmented choices and sliders.
 - **Saving:** the profile, car choice, paints and race settings are saved locally in `user://profile.cfg`.
 
 ## How a match works
@@ -112,9 +115,9 @@ On touchscreens the game shows:
 - a diamond of buttons in the bottom-right: **Y** look back on top, **X** air roll on the left, **B** jump on the right, **A** boost at the bottom,
 - a small pause button.
 
-To change them, open ☰ → **Settings**:
-- **TOUCH CONTROLS: AUTO / ON / OFF** sets when they show. Auto means touchscreens only.
-- **CUSTOMIZE TOUCH CONTROLS** opens the editor:
+To change them, open ☰ → **Controls**:
+- **On-screen controls: AUTO / ON / OFF** sets when they show. Auto means touchscreens only.
+- **CUSTOMIZE LAYOUT** opens the editor:
   - **Tap** a control to show a red **✕**, then tap the ✕ to remove it.
   - **Long-press** a control, then drag it to move it.
   - **+ ADD BUTTON** brings back removed controls or adds extras: drift, reset, pause, roll left, roll right.
@@ -134,7 +137,7 @@ assets/models/         Car models (.glb) and their extracted textures
 scripts/light_trail.gd Light-trail ribbons
 scripts/world_builder.gd  Environment/post-processing, sky, skyline city, billboards, quality switch
 scripts/screen_fx.gd   Speed lines / boost tint / vignette overlay
-scripts/graphics.gd    Graphics quality setting
+scripts/graphics.gd    Graphics presets and settings, applied live
 scripts/showroom.gd    Garage turntable: display cars, swipe/momentum/lock carousel, showroom camera
 scripts/profile.gd     Saved profile, stats, car choice, paints, race settings
 scripts/ui/            Neon UI kit (neon.gd), title screen, garage UI with tabs and side menu, touch controls + editor

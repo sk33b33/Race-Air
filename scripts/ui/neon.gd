@@ -115,3 +115,201 @@ static func place(c: Control, preset: int, l: float, t: float, r: float, b: floa
 	c.offset_top = t
 	c.offset_right = r
 	c.offset_bottom = b
+
+
+# ------------------------------------------------------------ settings kit --
+
+static var _knob_tex: Texture2D
+
+
+## Round glowing slider knob, generated once.
+static func _knob() -> Texture2D:
+	if _knob_tex != null:
+		return _knob_tex
+	var size := 28
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var c := Vector2(size, size) * 0.5
+	for y in size:
+		for x in size:
+			var d := Vector2(x + 0.5, y + 0.5).distance_to(c)
+			var core := clampf(9.0 - d, 0.0, 1.0)
+			var glow := clampf(1.0 - (d - 8.0) / 6.0, 0.0, 1.0) * 0.45
+			var a := maxf(core, glow)
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	_knob_tex = ImageTexture.create_from_image(img)
+	return _knob_tex
+
+
+## Section card: tinted glass with an accent bar, icon glyph and title.
+static func card(title: String, icon: String, color: Color) -> VBoxContainer:
+	var p := panel(color, 0.06, 12, 6)
+	var sb: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
+	sb.border_width_left = 4
+	sb.set_content_margin_all(14)
+	p.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	var ic := label(icon, 20, color)
+	head.add_child(ic)
+	head.add_child(label(title, 17, color))
+	v.add_child(head)
+	var line := ColorRect.new()
+	line.color = Color(color, 0.35)
+	line.custom_minimum_size = Vector2(0, 1)
+	v.add_child(line)
+	# Return the inner box; the card itself is its parent.
+	v.set_meta("card", p)
+	return v
+
+
+static func card_root(inner: VBoxContainer) -> Control:
+	return inner.get_meta("card")
+
+
+## Labelled ON/OFF switch (pill). on_change(bool).
+static func switch_row(text: String, color: Color, value: bool, on_change: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var l := label(text, 16, TEXT, false)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	var b := Button.new()
+	b.toggle_mode = true
+	b.button_pressed = value
+	b.custom_minimum_size = Vector2(78, 34)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 14)
+	var paint := func(on: bool):
+		b.text = "ON" if on else "OFF"
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(17)
+		sb.set_border_width_all(2)
+		sb.border_color = color if on else Color(DIM, 0.6)
+		sb.bg_color = Color(color, 0.8) if on else Color(0.05, 0.06, 0.1, 0.8)
+		sb.shadow_color = Color(color, 0.5 if on else 0.0)
+		sb.shadow_size = 8 if on else 0
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			b.add_theme_stylebox_override(st, sb)
+		b.add_theme_color_override("font_color", INK if on else DIM)
+		b.add_theme_color_override("font_pressed_color", INK)
+		b.add_theme_color_override("font_hover_color", INK if on else TEXT)
+		b.add_theme_color_override("font_hover_pressed_color", INK)
+	paint.call(value)
+	b.toggled.connect(func(on: bool):
+		paint.call(on)
+		Sound.ui("click")
+		on_change.call(on))
+	row.add_child(b)
+	row.set_meta("button", b)
+	row.set_meta("paint", paint)
+	return row
+
+
+## Updates a switch_row without firing its callback.
+static func set_switch(row: HBoxContainer, on: bool) -> void:
+	var b: Button = row.get_meta("button")
+	b.set_pressed_no_signal(on)
+	(row.get_meta("paint") as Callable).call(on)
+
+
+## Segmented choice: one button per option. on_pick(index).
+static func segmented(options: Array, selected: int, color: Color, on_pick: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	var buttons: Array[Button] = []
+	for i in options.size():
+		var b := Button.new()
+		b.text = str(options[i])
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 36)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 14)
+		var off := StyleBoxFlat.new()
+		off.bg_color = Color(0.05, 0.06, 0.1, 0.8)
+		off.border_color = Color(color, 0.4)
+		off.set_border_width_all(1)
+		off.set_corner_radius_all(8)
+		var on := off.duplicate()
+		on.bg_color = Color(color, 0.85)
+		on.border_color = color
+		on.shadow_color = Color(color, 0.5)
+		on.shadow_size = 8
+		b.add_theme_stylebox_override("normal", off)
+		b.add_theme_stylebox_override("hover", off)
+		b.add_theme_stylebox_override("pressed", on)
+		b.add_theme_stylebox_override("hover_pressed", on)
+		b.add_theme_color_override("font_color", TEXT)
+		b.add_theme_color_override("font_pressed_color", INK)
+		b.add_theme_color_override("font_hover_pressed_color", INK)
+		row.add_child(b)
+		buttons.append(b)
+	var select := func(idx: int):
+		for k in buttons.size():
+			buttons[k].set_pressed_no_signal(k == idx)
+	select.call(selected)
+	for i in buttons.size():
+		buttons[i].pressed.connect(func():
+			select.call(i)
+			Sound.ui("click")
+			on_pick.call(i))
+	row.set_meta("select", select)
+	return row
+
+
+static func set_segmented(row: HBoxContainer, idx: int) -> void:
+	(row.get_meta("select") as Callable).call(idx)
+
+
+## Labelled neon slider with a live value readout. fmt formats the value.
+static func slider_row(text: String, color: Color, lo: float, hi: float, step: float, value: float,
+		fmt: Callable, on_change: Callable) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var head := HBoxContainer.new()
+	var l := label(text, 16, TEXT, false)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(l)
+	var val := label(fmt.call(value), 16, color, false)
+	head.add_child(val)
+	v.add_child(head)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = step
+	s.value = value
+	s.focus_mode = Control.FOCUS_NONE
+	s.custom_minimum_size = Vector2(0, 28)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(1, 1, 1, 0.1)
+	track.set_corner_radius_all(4)
+	track.content_margin_top = 3
+	track.content_margin_bottom = 3
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	fill.set_corner_radius_all(4)
+	fill.shadow_color = Color(color, 0.5)
+	fill.shadow_size = 6
+	fill.content_margin_top = 3
+	fill.content_margin_bottom = 3
+	s.add_theme_stylebox_override("slider", track)
+	s.add_theme_stylebox_override("grabber_area", fill)
+	s.add_theme_stylebox_override("grabber_area_highlight", fill)
+	s.add_theme_icon_override("grabber", _knob())
+	s.add_theme_icon_override("grabber_highlight", _knob())
+	s.value_changed.connect(func(x: float):
+		val.text = fmt.call(x)
+		on_change.call(x))
+	v.add_child(s)
+	v.set_meta("slider", s)
+	v.set_meta("readout", val)
+	v.set_meta("fmt", fmt)
+	return v
+
+
+## Updates a slider_row (knob and readout) without firing its callback.
+static func set_slider(row: VBoxContainer, value: float) -> void:
+	(row.get_meta("slider") as HSlider).set_value_no_signal(value)
+	(row.get_meta("readout") as Label).text = (row.get_meta("fmt") as Callable).call(value)

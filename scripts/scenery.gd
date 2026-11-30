@@ -20,9 +20,12 @@ var _time := 0.0
 var follow: Node3D                         ## camera: the floating motes move with it
 var sector_marks: Array[int] = [0]         ## sample index where each sector starts
 var _motes: GPUParticles3D
+var _traffic: MultiMeshInstance3D
+var _lamp_lights: Array[SpotLight3D] = []
 
 
 func build(t: Track, w: WorldBuilder) -> void:
+	add_to_group("gfx")
 	track = t
 	world = w
 	_build_lamps()
@@ -124,16 +127,17 @@ func _build_lamps() -> void:
 		heads.append(Transform3D(_scaled_basis(r, u, -f, Vector3(2.6, 0.18, 0.7)), head_pos))
 		var col: Color = Color(0.75, 0.9, 1.0) if heads.size() % 2 == 0 else Color(1.0, 0.75, 0.95)
 		head_cols.append(col)
-		if Graphics.high_quality:
-			var spot := SpotLight3D.new()
-			spot.light_color = col
-			spot.light_energy = 2.6
-			spot.spot_range = 18.0
-			spot.spot_angle = 55.0
-			spot.spot_attenuation = 0.8
-			spot.shadow_enabled = false
-			add_child(spot)
-			spot.global_transform = Transform3D(Basis.looking_at(-u, f), head_pos - u * 0.2)
+		# Lamp light: always built, shown or hidden by the "track lamp lights" setting.
+		var spot := SpotLight3D.new()
+		spot.light_color = col
+		spot.light_energy = 2.6
+		spot.spot_range = 18.0
+		spot.spot_angle = 55.0
+		spot.spot_attenuation = 0.8
+		spot.shadow_enabled = false
+		add_child(spot)
+		spot.global_transform = Transform3D(Basis.looking_at(-u, f), head_pos - u * 0.2)
+		_lamp_lights.append(spot)
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.16
 	cyl.bottom_radius = 0.26
@@ -342,6 +346,7 @@ func _build_flying_traffic() -> void:
 	mat.shader = load("res://shaders/flying_traffic.gdshader")
 	mat.set_shader_parameter("center", WorldBuilder.CENTER)
 	var mmi := _multimesh(body, xforms, mat, custom, colors)
+	_traffic = mmi
 	# Craft move in the shader, so give the instance an AABB covering all lanes.
 	mmi.custom_aabb = AABB(WorldBuilder.CENTER + Vector3(-620, 30, -620), Vector3(1240, 140, 1240))
 
@@ -378,11 +383,26 @@ func _build_searchlights() -> void:
 		_searchlights.append(pivot)
 
 
+## Applies the current Graphics settings (called via the "gfx" group).
+func apply_graphics() -> void:
+	if _traffic != null:
+		_traffic.visible = Graphics.get_value("traffic")
+	for p in _searchlights:
+		p.visible = Graphics.get_value("searchlights")
+	if _motes != null:
+		_motes.visible = Graphics.get_value("motes")
+		_motes.emitting = _motes.visible
+	for l in _lamp_lights:
+		l.visible = Graphics.get_value("lamp_lights")
+
+
 func _process(delta: float) -> void:
 	_time += delta
-	if follow != null and _motes != null:
+	if follow != null and _motes != null and _motes.visible:
 		_motes.global_position = follow.global_position
 	for p in _searchlights:
+		if not p.visible:
+			continue
 		var yaw: float = p.get_meta("phase") + _time * float(p.get_meta("speed"))
 		var tilt: float = p.get_meta("tilt") + sin(_time * 0.3 + float(p.get_meta("phase"))) * 0.12
 		p.rotation = Vector3(tilt, yaw, 0.0)

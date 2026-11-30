@@ -15,6 +15,10 @@ static var paints := {}             ## roster id -> Color chosen in CAR SETUP
 static var racers := 4
 static var laps := 3
 static var music_volume := 0.8        ## 0..1
+static var cam_distance := 7.8        ## chase camera distance behind the car (m)
+static var cam_height := 2.7          ## chase camera height above the car (m)
+static var cam_fov := 74.0            ## base field of view (degrees)
+static var camera_fx := true          ## shake, speed lines, FOV kick
 static var sfx_volume := 0.9          ## 0..1
 static var touch_mode := "auto"      ## on-screen controls: auto (touchscreens) / on / off
 static var touch_layout := []         ## [{id, x, y}] screen fractions; empty = default
@@ -27,9 +31,9 @@ static func load_profile() -> void:
 	_loaded = true
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
-		# First run: phones and tablets start on Low graphics.
+		# First run: phones and tablets start on the LOW preset.
 		if OS.has_feature("mobile"):
-			Graphics.high_quality = false
+			Graphics.set_preset("low")
 		return
 	player_name = cfg.get_value("profile", "name", player_name)
 	races = cfg.get_value("stats", "races", races)
@@ -44,7 +48,15 @@ static func load_profile() -> void:
 	music_volume = clampf(cfg.get_value("audio", "music", music_volume), 0.0, 1.0)
 	sfx_volume = clampf(cfg.get_value("audio", "sfx", sfx_volume), 0.0, 1.0)
 	touch_layout = cfg.get_value("controls", "touch_layout", touch_layout)
-	Graphics.high_quality = cfg.get_value("settings", "high_quality", Graphics.high_quality)
+	if cfg.has_section_key("settings", "graphics"):
+		Graphics.from_dict(cfg.get_value("settings", "graphics"))
+	elif cfg.has_section_key("settings", "high_quality"):
+		# Older profiles stored a single High/Low switch.
+		Graphics.set_preset("high" if cfg.get_value("settings", "high_quality") else "low")
+	cam_distance = clampf(cfg.get_value("camera", "distance", cam_distance), 4.0, 16.0)
+	cam_height = clampf(cfg.get_value("camera", "height", cam_height), 1.0, 6.0)
+	cam_fov = clampf(cfg.get_value("camera", "fov", cam_fov), 55.0, 100.0)
+	camera_fx = cfg.get_value("camera", "fx", camera_fx)
 
 
 static func save_profile() -> void:
@@ -62,7 +74,11 @@ static func save_profile() -> void:
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("controls", "touch_layout", touch_layout)
-	cfg.set_value("settings", "high_quality", Graphics.high_quality)
+	cfg.set_value("settings", "graphics", Graphics.to_dict())
+	cfg.set_value("camera", "distance", cam_distance)
+	cfg.set_value("camera", "height", cam_height)
+	cfg.set_value("camera", "fov", cam_fov)
+	cfg.set_value("camera", "fx", camera_fx)
 	cfg.save(PATH)
 
 

@@ -12,11 +12,13 @@ const ACCENTS := [Color(0.1, 0.85, 1.0), Color(1.0, 0.3, 0.75), Color(1.0, 0.65,
 var env: Environment
 var cam_attr: CameraAttributesPractical
 var probe: ReflectionProbe
+var sky_mat: ShaderMaterial
 var towers := []   ## [position, size] of every skyline block (scenery adds screens/antennas)
 var moon: DirectionalLight3D
 
 
 func build() -> void:
+	add_to_group("gfx")
 	_build_environment()
 	_build_floor()
 	_build_city()
@@ -31,6 +33,7 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sm := ShaderMaterial.new()
+	sky_mat = sm
 	sm.shader = load("res://shaders/sky_night.gdshader")
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
@@ -100,18 +103,35 @@ func _build_environment() -> void:
 	add_child(moon)
 
 
+## Kept for older callers.
 func apply_quality() -> void:
-	var hi := Graphics.high_quality
-	env.ssil_enabled = hi
-	cam_attr.dof_blur_far_enabled = hi
+	apply_graphics()
+
+
+## Applies the current Graphics settings (called via the "gfx" group).
+func apply_graphics() -> void:
+	env.glow_enabled = Graphics.get_value("bloom")
+	var blur: float = Graphics.get_value("blur")
+	cam_attr.dof_blur_far_enabled = blur > 0.01
+	cam_attr.dof_blur_amount = 0.12 * blur
+	var refl: bool = Graphics.get_value("reflections")
+	env.ssr_enabled = refl
 	if probe != null:
-		probe.visible = hi
-	env.ssr_enabled = hi
-	env.ssao_enabled = hi
-	env.volumetric_fog_enabled = hi
-	env.glow_bloom = 0.0
-	moon.shadow_enabled = hi
-	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if hi else DirectionalLight3D.SHADOW_ORTHOGONAL
+		probe.visible = refl
+	var ao: bool = Graphics.get_value("ambient_occlusion")
+	env.ssao_enabled = ao
+	env.ssil_enabled = ao
+	env.volumetric_fog_enabled = Graphics.get_value("fog")
+	var shadows: int = Graphics.get_value("shadows")
+	moon.shadow_enabled = shadows > 0
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if shadows >= 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	moon.directional_shadow_max_distance = 140.0 if shadows >= 2 else 70.0
+	RenderingServer.directional_shadow_atlas_set_size(4096 if shadows >= 2 else 2048, true)
+	if sky_mat != null:
+		var moving: bool = Graphics.get_value("sky_motion")
+		sky_mat.set_shader_parameter("animate", moving)
+		# Without animation the sky lighting only needs updating when it changes.
+		env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL if moving else Sky.PROCESS_MODE_QUALITY
 
 
 func _build_floor() -> void:

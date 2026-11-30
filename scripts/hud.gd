@@ -32,10 +32,13 @@ var _resume_btn: Button
 var _flash_time := 0.0
 var _speed_block: Control
 var _speedo: Speedometer
+var _fps: Label
+var _fps_t := 0.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("gfx")
 	_build_race()
 	_build_results()
 	_build_pause()
@@ -204,7 +207,24 @@ func flash(text: String, seconds := 1.6) -> void:
 	_flash_time = seconds
 
 
+## FPS counter (Graphics: show FPS).
+func apply_graphics() -> void:
+	if _fps == null:
+		_fps = _label("", 18, Color(0.6, 1.0, 0.6))
+		_place(_fps, Control.PRESET_CENTER_TOP, -60, 6, 60, 30)
+		_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_child(_fps)
+	_fps.visible = Graphics.show_fps
+
+
 func _process(delta: float) -> void:
+	if _fps != null and _fps.visible:
+		_fps_t -= delta
+		if _fps_t <= 0.0:
+			_fps_t = 0.5
+			var f := Engine.get_frames_per_second()
+			_fps.text = "%d FPS" % f
+			_fps.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6) if f >= 50 else (Color(1.0, 0.85, 0.3) if f >= 30 else Color(1.0, 0.4, 0.4)))
 	if _flash_time > 0.0:
 		_flash_time -= delta
 		_flash.modulate.a = clampf(_flash_time / 0.4, 0.0, 1.0)

@@ -6,10 +6,10 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 - Scenes are built in code from `scenes/main.tscn` → `scripts/main.gd`. Keep it that way unless a `.tscn` clearly helps.
 - Controllers (player/AI) only write the car's `in_*` intent fields. `car.gd` owns all physics.
 - Visuals only read state: `car_visuals.gd` (car), `world_builder.gd` (environment), `screen_fx.gd`. Never put physics in them.
-- Expensive rendering features must respect `Graphics.high_quality` (Low tier must stay playable on weak GPUs).
+- Expensive rendering features must respect the settings in `Graphics` (LOW preset must stay playable on weak phones). Add a key to `Graphics.PRESETS`, read it with `Graphics.get_value`, and react in an `apply_graphics()` method on a node in the "gfx" group so it changes live. `Graphics.high_quality` (= "detail") is for things decided at build time. Glass shaders keep a `NO_REFRACTION` variant (no screen-texture read).
 - Shaders: expose tunables as `uniform`s with `group_uniforms` and hints; comment non-obvious maths.
 - The race manager (`main.gd`) owns progress, places and respawns. The HUD (`hud.gd`) only displays state.
-- Flow: title (`ui/title_screen.gd`) → garage (`showroom.gd` 3D carousel + `ui/garage_ui.gd`) → race → back to garage. UI pieces emit signals; `main.gd` wires them. New UI uses the `Neon` helpers in `ui/neon.gd` for a consistent look.
+- Flow: title (`ui/title_screen.gd`) → garage (`showroom.gd` 3D carousel + `ui/garage_ui.gd`) → race → back to garage. UI pieces emit signals; `main.gd` wires them. New UI uses the `Neon` helpers in `ui/neon.gd` for a consistent look (`card`, `switch_row`, `segmented`, `slider_row` for settings).
 - Tuning lives in `@export` vars, not scattered magic numbers.
 - Physics runs at 120 Hz. Car forces and velocity changes happen in `Car._integrate_forces`.
 - Use original names, shapes, colours and audio only. Don't copy existing games' content.

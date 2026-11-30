@@ -29,7 +29,7 @@ func shake(amount: float) -> void:
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	fov = 74.0
+	fov = Profile.cam_fov
 	far = 3000.0
 
 
@@ -83,9 +83,9 @@ func _process(delta: float) -> void:
 	_smooth_pos = pos - _up * d.dot(_up) * (1.0 - _k(9.0, delta))
 
 	var speed := vel.length()
-	var dist := 7.8 + speed * 0.045 + view_distance
+	var dist := Profile.cam_distance + speed * 0.045 + view_distance
 	var view_dir := _dir.rotated(_up, view_yaw + (PI if look_back else 0.0))
-	global_position = _smooth_pos - view_dir * dist + _up * 2.7
+	global_position = _smooth_pos - view_dir * dist + _up * Profile.cam_height
 	var look_ahead := 6.0 if view_yaw == 0.0 else 0.0
 	if look_back:
 		look_ahead = -6.0
@@ -100,7 +100,7 @@ func _process(delta: float) -> void:
 		global_position += global_transform.basis * (Vector3(n.x, n.y, 0.0) * 0.35 * amp)
 		rotate_object_local(Vector3.FORWARD, n.z * 0.03 * amp)
 
-	var target_fov := 74.0
+	var target_fov := Profile.cam_fov
 	if not reduced_effects:
 		target_fov += clampf(speed / 60.0, 0.0, 1.0) * 14.0 + (5.0 if target.boosting else 0.0)
 	fov = lerpf(fov, target_fov, 1.0 - exp(-4.0 * delta) if delta > 0.0 else 1.0)

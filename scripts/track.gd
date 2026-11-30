@@ -53,7 +53,13 @@ var gap_end := 0
 var length_m := 0.0
 
 
+var _glass_mats: Array[ShaderMaterial] = []
+var _glass_full := {}     ## material -> refracting shader
+var _glass_lite := {}     ## material -> NO_REFRACTION variant
+
+
 func build() -> void:
+	add_to_group("gfx")
 	_sample_spline()
 	_find_gap()
 	_build_road_and_walls()
@@ -487,6 +493,7 @@ func _build_road_and_walls() -> void:
 
 	var road_mat := ShaderMaterial.new()
 	road_mat.shader = load("res://shaders/road.gdshader")
+	_register_glass(road_mat)
 	var wall_mat := ShaderMaterial.new()
 	wall_mat.shader = load("res://shaders/wall.gdshader")
 	var road_mesh := MeshInstance3D.new()
@@ -498,6 +505,7 @@ func _build_road_and_walls() -> void:
 	tube_mesh.mesh = tube.commit()
 	var tube_mat := ShaderMaterial.new()
 	tube_mat.shader = load("res://shaders/tunnel.gdshader")
+	_register_glass(tube_mat)
 	tube_mesh.material_override = tube_mat
 	tube_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(tube_mesh)
@@ -505,6 +513,7 @@ func _build_road_and_walls() -> void:
 	under_mesh.mesh = under.commit()
 	var under_mat := ShaderMaterial.new()
 	under_mat.shader = load("res://shaders/track_under.gdshader")
+	_register_glass(under_mat)
 	under_mesh.material_override = under_mat
 	add_child(under_mesh)
 	var wall_mesh := MeshInstance3D.new()
@@ -526,6 +535,24 @@ func _build_road_and_walls() -> void:
 	cs.shape = shape
 	body.add_child(cs)
 	add_child(body)
+
+
+## Glass materials get a cheap NO_REFRACTION shader variant (no screen
+## copy) that Graphics can switch to when "glass refraction" is off.
+func _register_glass(mat: ShaderMaterial) -> void:
+	var full: Shader = mat.shader
+	var lite := Shader.new()
+	lite.code = full.code.replace("shader_type spatial;", "shader_type spatial;\n#define NO_REFRACTION")
+	_glass_mats.append(mat)
+	_glass_full[mat] = full
+	_glass_lite[mat] = lite
+
+
+## Applies the current Graphics settings (called via the "gfx" group).
+func apply_graphics() -> void:
+	var refract: bool = Graphics.get_value("refraction")
+	for m in _glass_mats:
+		m.shader = _glass_full[m] if refract else _glass_lite[m]
 
 
 func _tube_point(i: int, phi: float, w: float) -> Vector3:
