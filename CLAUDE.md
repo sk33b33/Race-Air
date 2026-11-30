@@ -30,6 +30,7 @@ godot --headless --path . -- --autotest            # full AI race must finish wi
 godot --headless --path . -- --autotest --track=1  # same on the second circuit
 godot --headless --path . -- --carouseltest        # garage carousel physics must PASS
 godot --headless --path . -- --trialtest           # time trial: laps timed, ghost saved and replayed
+godot --headless --path . -- --tutorialtest        # scripted driver completes every tutorial step
 godot --headless --path . -- --tunneltest          # a car must drive 360 degrees round the tunnel
 ```
 Never claim either check passed without running it.

@@ -36,6 +36,8 @@ var _fps: Label
 var _fps_t := 0.0
 var _mode := "race"
 var _minimap: Minimap
+var _tut_panel: PanelContainer
+var _tut_label: Label
 var _trial_info := ""
 
 
@@ -121,6 +123,24 @@ func _build_race() -> void:
 	_place(_standings, Control.PRESET_TOP_RIGHT, -320, 28, -32, 200)
 	_race.add_child(_standings)
 
+	_tut_panel = PanelContainer.new()
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = Color(0.02, 0.03, 0.09, 0.82)
+	tsb.border_color = Color(CYAN, 0.9)
+	tsb.set_border_width_all(2)
+	tsb.set_corner_radius_all(14)
+	tsb.shadow_color = Color(CYAN, 0.4)
+	tsb.shadow_size = 12
+	tsb.set_content_margin_all(18)
+	_tut_panel.add_theme_stylebox_override("panel", tsb)
+	_place(_tut_panel, Control.PRESET_CENTER_TOP, -520, 190, 520, 330)
+	_tut_label = _label("", 26)
+	_tut_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tut_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tut_panel.add_child(_tut_label)
+	_tut_panel.visible = false
+	_race.add_child(_tut_panel)
+
 	_minimap = Minimap.new()
 	_place(_minimap, Control.PRESET_TOP_RIGHT, -262, 210, -32, 440)
 	_race.add_child(_minimap)
@@ -172,8 +192,8 @@ func _build_race() -> void:
 func update_race(player: Car, cars_by_place: Array, total: int, lap: int, max_laps: int, race_time: float, wrong_way: bool) -> void:
 	if player == null:
 		return
-	_pos_label.text = "TIME TRIAL" if _mode == "trial" else "%s / %d" % [ordinal(player.place), total]
-	_lap_label.text = "LAP %d / %d" % [clampi(lap, 1, max_laps), max_laps]
+	_pos_label.text = {"trial": "TIME TRIAL", "tutorial": "TUTORIAL"}.get(_mode, "%s / %d" % [ordinal(player.place), total])
+	_lap_label.text = "PAUSE to skip" if _mode == "tutorial" else "LAP %d / %d" % [clampi(lap, 1, max_laps), max_laps]
 	_time_label.text = format_time(player.finish_time if player.finished else race_time)
 	var jump_status := "JUMP READY" if player.grounded else ("AIR JUMP READY" if player.air_jump_available else "AIR JUMP USED")
 	_speedo.set_values(player.speed_kmh(), player.boost, player.boosting, jump_status)
@@ -196,7 +216,7 @@ func update_race(player: Car, cars_by_place: Array, total: int, lap: int, max_la
 		if c.finished:
 			status = "  " + format_time(c.finish_time)
 		lines.append("%s%d. %s%s" % [mark, c.place, c.display_name, status])
-	_standings.text = _trial_info if _mode == "trial" else "\n".join(lines)
+	_standings.text = _trial_info if _mode == "trial" else ("" if _mode == "tutorial" else "\n".join(lines))
 	if wrong_way and _flash_time <= 0.0:
 		_flash.text = "WRONG WAY"
 		_flash.modulate.a = 1.0
@@ -215,7 +235,15 @@ func update_minimap(cars: Array, player: Car, ghost_pos := Vector3.INF) -> void:
 
 func set_mode(mode: String) -> void:
 	_mode = mode
-	_pos_label.add_theme_font_size_override("font_size", 44 if mode == "trial" else 64)
+	_pos_label.add_theme_font_size_override("font_size", 64 if mode in ["race", "champ"] else 44)
+	if mode != "tutorial":
+		set_tutorial("")
+
+
+## Tutorial instruction panel ("" hides it).
+func set_tutorial(text: String) -> void:
+	_tut_label.text = text
+	_tut_panel.visible = text != ""
 
 
 func set_trial_info(text: String) -> void:

@@ -18,6 +18,7 @@ static var track := 0                 ## Track.layout picked in the RACE tab
 static var mode := "race"             ## race / trial (time trial) / champ (championship)
 static var difficulty := 1            ## AI: 0 easy, 1 normal, 2 hard
 static var best_laps := {}            ## track index -> best lap time (s)
+static var tutorial_done := false     ## the first-race tutorial has been played or skipped
 static var music_volume := 0.8        ## 0..1
 static var cam_distance := 7.8        ## chase camera distance behind the car (m)
 static var cam_height := 2.7          ## chase camera height above the car (m)
@@ -55,6 +56,7 @@ static func load_profile() -> void:
 		mode = "race"
 	difficulty = clampi(cfg.get_value("race", "difficulty", difficulty), 0, 2)
 	best_laps = cfg.get_value("stats", "best_laps", best_laps)
+	tutorial_done = cfg.get_value("profile", "tutorial_done", races > 0)
 	touch_mode = cfg.get_value("controls", "touch_mode", touch_mode)
 	music_volume = clampf(cfg.get_value("audio", "music", music_volume), 0.0, 1.0)
 	sfx_volume = clampf(cfg.get_value("audio", "sfx", sfx_volume), 0.0, 1.0)
@@ -86,6 +88,7 @@ static func save_profile() -> void:
 	cfg.set_value("race", "mode", mode)
 	cfg.set_value("race", "difficulty", difficulty)
 	cfg.set_value("stats", "best_laps", best_laps)
+	cfg.set_value("profile", "tutorial_done", tutorial_done)
 	cfg.set_value("controls", "touch_mode", touch_mode)
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)

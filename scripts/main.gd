@@ -45,6 +45,10 @@ var _lap_times: Array = []
 var _new_best := false
 var _trial_test := false
 var _trial_runs := 0
+var tutorial: Tutorial
+var _tutorial_end := -1.0
+var _tutorial_test := false
+var _tut_bot_t := 0.0
 var _human_sector := 0
 var _lap_start := 0.0
 
@@ -99,6 +103,7 @@ func _ready() -> void:
 	bindings = BindingEditor.new()
 	add_child(bindings)
 	garage.customize_keys.connect(func(): bindings.open())
+	garage.tutorial_requested.connect(_on_tutorial_requested)
 	bindings.closed.connect(func(): garage.refresh())
 	title = TitleScreen.new()
 	add_child(title)
@@ -114,7 +119,7 @@ func _ready() -> void:
 			Sound.ui("lock", -4.0))
 	var testing := false
 	for arg in OS.get_cmdline_user_args():
-		if arg in ["--autotest", "--mechtest", "--trialtest"] or arg.begins_with("--shot="):
+		if arg in ["--autotest", "--mechtest", "--trialtest", "--tutorialtest"] or arg.begins_with("--shot="):
 			testing = true
 	if testing and not "--menu" in OS.get_cmdline_user_args():
 		title.visible = false
@@ -128,6 +133,8 @@ func _ready() -> void:
 			_mechtest = true
 		elif arg == "--trialtest":
 			_trial_test = true
+		elif arg == "--tutorialtest":
+			_tutorial_test = true
 		elif arg.begins_with("--shot="):
 			_shot_path = arg.substr(7)
 		elif arg.begins_with("--shot-time="):
@@ -173,6 +180,11 @@ func _ready() -> void:
 	elif _mechtest:
 		start_match(3, 1)
 		countdown = 0.01
+	elif _tutorial_test:
+		match_mode = "tutorial"
+		start_match(1, 1)
+		human.controller = TutorialBot.new(self)
+		countdown = 0.7
 	elif _trial_test:
 		DirAccess.remove_absolute(Ghost.path_for(track.layout_id))
 		match_mode = "trial"
@@ -196,6 +208,8 @@ func _ready() -> void:
 				shot_laps = int(arg.substr(7))
 		if "--trial" in OS.get_cmdline_user_args():
 			match_mode = "trial"
+		if "--tutorial" in OS.get_cmdline_user_args():
+			match_mode = "tutorial"
 		start_match(4, shot_laps)
 		human.controller = AIController.new(track, 0.0, 0.93 if match_mode == "trial" else 1.0)
 		human.controller.force_drift = "--drift" in OS.get_cmdline_user_args()
@@ -218,6 +232,12 @@ func _on_graphics_changed() -> void:
 
 
 func _to_garage() -> void:
+	if match_mode == "tutorial":
+		# Finished or skipped: don't force it again.
+		Profile.tutorial_done = true
+		Profile.save_profile()
+		match_mode = "race"
+		hud.set_tutorial("")
 	_clear_cars()
 	get_tree().paused = false
 	state = State.GARAGE
@@ -253,7 +273,17 @@ func _on_race_requested() -> void:
 	showroom.deactivate()
 	showroom.visible = false
 	match_mode = Profile.mode
+	if not Profile.tutorial_done and Profile.mode == "race":
+		match_mode = "tutorial"   # first race: learn the controls first
 	start_match(Profile.racers, Profile.laps)
+
+
+func _on_tutorial_requested() -> void:
+	garage.visible = false
+	showroom.deactivate()
+	showroom.visible = false
+	match_mode = "tutorial"
+	start_match(1, 1)
 
 
 func _clear_cars() -> void:
@@ -268,6 +298,8 @@ func _clear_cars() -> void:
 ## The circuit to race: --track=N on the command line (tests / shots),
 ## otherwise the one picked in the RACE tab.
 func _wanted_layout() -> int:
+	if match_mode == "tutorial":
+		return 0
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--track="):
 			return clampi(int(arg.substr(8)), 0, Track.LAYOUT_NAMES.size() - 1)
@@ -301,7 +333,11 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	_clear_cars()
 	if track.layout_id != _wanted_layout():
 		_build_track(_wanted_layout())
-	num_players = 1 if match_mode == "trial" else clampi(p, 3, 4)
+	num_players = 1 if match_mode in ["trial", "tutorial"] else clampi(p, 3, 4)
+	if match_mode == "tutorial":
+		l = 99
+		tutorial = Tutorial.new()
+		_tutorial_end = -1.0
 	_lap_times = []
 	_new_best = false
 	_lap_done_on_finish = false
@@ -352,7 +388,7 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 		car.display_name = "YOU" if is_player else (AI_NAMES[k] if k < AI_NAMES.size() else "AI %d" % k)
 		var row := k / 2
 		var start_idx := track.wrapi_idx(-6 - row * 5)
-		car.transform = track.spawn_transform(start_idx, 0.0 if match_mode == "trial" else lane_offsets[k], 0.9)
+		car.transform = track.spawn_transform(start_idx, 0.0 if num_players == 1 else lane_offsets[k], 0.9)
 		car.track_index = start_idx
 		car.safe_index = start_idx
 		car.progress = start_idx - track.count
@@ -391,7 +427,7 @@ func _physics_process(dt: float) -> void:
 	if _spin_at_start != 0.0 and _test_time > 0.5:
 		showroom.spin = _spin_at_start
 		_spin_at_start = 0.0
-	if _autotest or _mechtest or _trial_test or _shot_path != "":
+	if _autotest or _mechtest or _trial_test or _tutorial_test or _shot_path != "":
 		_run_tests(dt)
 	if state == State.TITLE or state == State.GARAGE:
 		return
@@ -429,6 +465,8 @@ func _physics_process(dt: float) -> void:
 		_update_sector_split(lap)
 		if state == State.RACING and _human_lap >= 1:
 			ghost.record(race_time - _lap_start, human.global_transform)
+		if match_mode == "tutorial":
+			_tutorial_tick(dt)
 		if match_mode == "trial":
 			ghost.play(race_time - _lap_start if _human_lap >= 1 and state == State.RACING else -1.0)
 			hud.set_trial_info(_trial_info())
@@ -481,7 +519,7 @@ func _on_lap_done(lap_time: float) -> void:
 	if _lap_done_on_finish:
 		return
 	_lap_times.append(lap_time)
-	var persist := not (_autotest or _mechtest or _shot_path != "")
+	var persist := not (_autotest or _mechtest or _shot_path != "" or match_mode == "tutorial")
 	var t := track.layout_id
 	var best := Profile.best_lap_for(t)
 	if best < 0.0 or lap_time < best:
@@ -493,6 +531,25 @@ func _on_lap_done(lap_time: float) -> void:
 			hud.flash("NEW BEST LAP  ·  %s" % Hud.format_time(lap_time), 2.0)
 	if persist:
 		ghost.finish_lap(lap_time, t, human.model_index)
+
+
+## Advances the tutorial; back to the garage a few seconds after the end.
+func _tutorial_tick(dt: float) -> void:
+	if tutorial == null:
+		return
+	if state == State.RACING:
+		if human.controller is PlayerController or human.controller is TutorialBot:
+			if tutorial.update(human, dt):
+				Sound.ui("confirm")
+				hud.flash("✓  NICE!", 1.0)
+				if tutorial.done:
+					_tutorial_end = race_time + 4.0
+					if not _tutorial_test:
+						Profile.tutorial_done = true
+						Profile.save_profile()
+	hud.set_tutorial(tutorial.text() if state == State.RACING else "")
+	if _tutorial_end > 0.0 and race_time > _tutorial_end and not _tutorial_test:
+		_to_garage()
 
 
 ## Time Trial side panel: best and last lap, ghost gap.
@@ -680,6 +737,11 @@ func _run_tests(dt: float) -> void:
 		_mech_step()
 	elif _trial_test:
 		_trial_test_step()
+	elif _tutorial_test:
+		if tutorial.done or _test_time > 90.0:
+			print("[tutorial] steps completed=%d/%d in %.1fs" % [tutorial.step, Tutorial.STEPS.size(), _test_time])
+			print("[tutorial] RESULT ", "PASS" if tutorial.done else "FAIL")
+			get_tree().quit(0 if tutorial.done else 1)
 	elif _shot_path != "" and _shot_at != "":
 		_triggered_shot(dt)
 	elif _shot_path != "":
@@ -937,3 +999,39 @@ func _tunnel_test_step(dt: float) -> void:
 		print("[tunnel] around=%.0f deg in %.2fs  upside_down=%s (min up.dot=%.2f)  wheels_off=%d/%d frames  still_in_tunnel=%s" % [rad_to_deg(T["around"]), T["t"], str(T["min_dot"] < -0.9), T["min_dot"], T["off"], T["frames"], str(track.in_tunnel(i))])
 		print("[tunnel] RESULT ", "PASS" if ok else "FAIL")
 		get_tree().quit(0 if ok else 1)
+
+
+## Scripted driver for --tutorialtest: does whatever the current step asks.
+class TutorialBot extends RefCounted:
+	var main
+	var _t := 0.0
+	var _phase := 0
+
+	func _init(m) -> void:
+		main = m
+
+	func update(car: Car, dt: float) -> void:
+		_t += dt
+		car.in_throttle = 1.0
+		car.in_steer = 0.0
+		car.in_boost = false
+		car.in_roll = 0.0
+		car.in_pitch = 0.0
+		var step: int = main.tutorial.step
+		match Tutorial.STEPS[mini(step, Tutorial.STEPS.size() - 1)]["id"]:
+			"steer":
+				car.in_steer = -0.8 if fmod(_t, 1.0) < 0.5 else 0.8
+			"boost":
+				car.in_boost = true
+			"jump":
+				if car.grounded and fmod(_t, 1.0) < dt * 1.5:
+					car.jump_queued = true
+			"double":
+				if car.grounded and fmod(_t, 1.5) < dt * 1.5:
+					car.jump_queued = true
+				elif not car.grounded and car.air_jump_available and car.air_time > 0.25:
+					car.jump_queued = true
+			"roll":
+				if car.grounded and fmod(_t, 1.5) < dt * 1.5:
+					car.jump_queued = true
+				car.in_roll = 1.0 if not car.grounded else 0.0

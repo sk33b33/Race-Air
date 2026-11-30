@@ -13,6 +13,7 @@ signal graphics_changed
 signal effects_changed(enabled: bool)
 signal customize_controls
 signal customize_keys
+signal tutorial_requested
 
 const TABS := ["SHOWROOM", "CAR SETUP", "RACE"]
 const TAB_COLORS := [Neon.CYAN, Neon.PINK, Neon.AMBER]
@@ -721,6 +722,15 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			t.add_child(cust)
 			t.add_child(_hint("TOUCH: stick steers, up = drive, down = brake · A boost · B jump · X + stick air roll · Y look back"))
 			v.add_child(Neon.card_root(t))
+			var tut := Neon.card("TUTORIAL", "?", Neon.PINK)
+			tut.add_child(_hint("A quick guided drive: steer, boost, jump, double jump and air roll."))
+			var tb := Neon.button("PLAY TUTORIAL", Neon.PINK, 16, Vector2(0, 46))
+			tb.focus_mode = Control.FOCUS_NONE
+			tb.pressed.connect(func():
+				toggle_menu()
+				tutorial_requested.emit())
+			tut.add_child(tb)
+			v.add_child(Neon.card_root(tut))
 			var g := Neon.card("BUTTON GUIDE", "☰", Neon.VIOLET)
 			var guide := _hint("")
 			g.add_child(guide)
