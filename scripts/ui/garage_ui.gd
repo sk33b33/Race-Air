@@ -622,7 +622,6 @@ func _build_menu_page(id: String, color: Color) -> Control:
 
 			var b := Neon.card("BACKGROUND", "☾", Neon.VIOLET)
 			_gfx_switch(b, "Sky motion (aurora, shooting stars)", "sky_motion", Neon.VIOLET)
-			_gfx_switch(b, "Flying traffic", "traffic", Neon.VIOLET)
 			_gfx_switch(b, "Searchlights", "searchlights", Neon.VIOLET)
 			_gfx_switch(b, "Floating light motes", "motes", Neon.VIOLET)
 			v.add_child(Neon.card_root(b))

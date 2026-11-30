@@ -2,7 +2,7 @@ class_name Scenery
 extends Node3D
 ## Track-side dressing and city life, built from Track / WorldBuilder data:
 ## street-lamp gantries, animated corner chevron boards, the corkscrew ring
-## tunnel, glowing deck ribs, the start-light gantry, flying traffic,
+## tunnel, glowing deck ribs, the start-light gantry,
 ## sweeping searchlights, holographic ad screens and rooftop antennas.
 ## Purely visual (no collision). Repeated objects are MultiMeshes.
 
@@ -20,7 +20,6 @@ var _time := 0.0
 var follow: Node3D                         ## camera: the floating motes move with it
 var sector_marks: Array[int] = [0]         ## sample index where each sector starts
 var _motes: GPUParticles3D
-var _traffic: MultiMeshInstance3D
 var _lamp_lights: Array[SpotLight3D] = []
 
 
@@ -34,7 +33,6 @@ func build(t: Track, w: WorldBuilder) -> void:
 	_build_tunnel_hoops()
 	_build_deck_ribs()
 	_build_start_gantry()
-	_build_flying_traffic()
 	_build_searchlights()
 	_build_tower_screens()
 	_build_antennas()
@@ -322,35 +320,6 @@ func set_start_lights(lit: int, go: bool) -> void:
 			m.emission_energy_multiplier = 0.2
 
 
-# ------------------------------------------------------------ flying traffic --
-
-func _build_flying_traffic() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 21
-	# radius, height, direction, craft count
-	var lanes := [[250.0, 52.0, 1.0, 46], [300.0, 82.0, -1.0, 52], [370.0, 112.0, 1.0, 56],
-		[460.0, 66.0, -1.0, 60], [560.0, 140.0, 1.0, 60], [170.0, 78.0, -1.0, 30]]
-	var xforms := []
-	var custom := []
-	var colors := []
-	for lane in lanes:
-		var n: int = lane[3] if Graphics.high_quality else int(lane[3]) / 2
-		for k in n:
-			var speed := rng.randf_range(32.0, 58.0) / float(lane[0])  # rad/s
-			custom.append(Color(lane[0] + rng.randf_range(-6.0, 6.0), lane[1] + rng.randf_range(-4.0, 4.0), speed * lane[2], rng.randf() * TAU))
-			xforms.append(Transform3D.IDENTITY)
-			colors.append(WorldBuilder.ACCENTS[rng.randi() % WorldBuilder.ACCENTS.size()].lerp(Color.WHITE, 0.2))
-	var body := BoxMesh.new()
-	body.size = Vector3(2.2, 0.7, 4.6)
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/flying_traffic.gdshader")
-	mat.set_shader_parameter("center", WorldBuilder.CENTER)
-	var mmi := _multimesh(body, xforms, mat, custom, colors)
-	_traffic = mmi
-	# Craft move in the shader, so give the instance an AABB covering all lanes.
-	mmi.custom_aabb = AABB(WorldBuilder.CENTER + Vector3(-620, 30, -620), Vector3(1240, 140, 1240))
-
-
 # -------------------------------------------------------------- searchlights --
 
 func _build_searchlights() -> void:
@@ -385,8 +354,6 @@ func _build_searchlights() -> void:
 
 ## Applies the current Graphics settings (called via the "gfx" group).
 func apply_graphics() -> void:
-	if _traffic != null:
-		_traffic.visible = Graphics.get_value("traffic")
 	for p in _searchlights:
 		p.visible = Graphics.get_value("searchlights")
 	if _motes != null:

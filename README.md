@@ -18,7 +18,7 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
   - **Quality preset:** LOW / MED / HIGH, or CUSTOM once you change anything.
   - **Performance:** render resolution (50–100 %), frame rate limit (30 / 60 / max), MSAA, FPS counter.
   - **Effects:** bloom, distance blur slider, reflections, ambient occlusion, volumetric fog, shadows (off/low/high), glass refraction, particles, car lights and beams, track lamp lights, high detail.
-  - **Background:** sky motion (aurora, shooting stars, twinkle), flying traffic, searchlights, floating motes.
+  - **Background:** sky motion (aurora, shooting stars, twinkle), searchlights, floating motes.
   - If a phone lags, start with LOW, then lower the resolution or cap at 30/60 FPS. Glass refraction off avoids a full-screen copy every frame.
 - **Camera settings** (☰ → **Camera**): chase distance, height and field-of-view sliders, Camera FX (shake, speed lines, FOV kick) on/off, and reset.
 
@@ -152,7 +152,7 @@ scripts/profile.gd     Saved profile, stats, car choice, paints, race settings
 scripts/ui/            Neon UI kit (neon.gd), title screen, garage UI with tabs and side menu, touch controls + editor
 scripts/audio/         Sound (buses, effects, music crossfade) and CarAudio (engine, boost, drift, wind, one-shots)
 tools/gen_audio.py     Synthesises every sound effect and music track (original audio)
-scripts/scenery.gd     Track-side dressing and city life (lamps, boards, tunnels' hoops, traffic, searchlights, screens)
+scripts/scenery.gd     Track-side dressing and city life (lamps, boards, tunnels' hoops, searchlights, screens)
 scripts/track.gd       Circuit generated from a spline: road, walls, ramp gap, boost pads, start arch
 scripts/ai_controller.gd       AI driver (racing line, braking for bends, boost, air levelling)
 scripts/player_controller.gd   Reads player input into the car
