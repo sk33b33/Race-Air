@@ -54,6 +54,11 @@ var _champ_test := false
 var toast: Toast
 var _boosted_this_race := false
 var _roll_accum := 0.0
+var _demo_timers := {}      ## wrecked Car -> seconds until it respawns
+var demos := 0              ## demolitions this race (tests print it)
+var _demo_test := false
+const DEMO_RESPAWN := 1.0
+const DEMO_REACH := 4.6     ## m between car centres that counts as a hit (bodies are 3.9 m long)
 var _intro_t := 0.0
 var _intro_skip := false
 var _intro_from := Vector3.ZERO
@@ -182,6 +187,9 @@ func _ready() -> void:
 			_trial_test = true
 		elif arg == "--tutorialtest":
 			_tutorial_test = true
+		elif arg == "--demotest":
+			_demo_test = true
+			_autotest = true
 		elif arg == "--champtest":
 			_champ_test = true
 			_autotest = true
@@ -229,7 +237,10 @@ func _ready() -> void:
 				if arg.begins_with("--menu-page="):
 					garage._open_menu_page(arg.substr(12).to_upper())
 		return
-	if _champ_test:
+	if _demo_test:
+		start_match(3, 3, true)
+		countdown = 0.7
+	elif _champ_test:
 		match_mode = "champ"
 		Championship.start()
 		start_match(4, 1, true)
@@ -673,6 +684,8 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	_champ_awarded = false
 	_boosted_this_race = false
 	_roll_accum = 0.0
+	_demo_timers.clear()
+	demos = 0
 	hud.set_results_side(false)
 
 	state = State.COUNTDOWN
@@ -725,6 +738,7 @@ func _physics_process(dt: float) -> void:
 				Sound.sfx("go", null, -2.0)
 		State.RACING, State.DONE:
 			race_time += dt
+			_demolitions(dt)
 			if race_time > 1.0 and state == State.RACING:
 				hud.set_center("")
 			_check_finishes()
@@ -809,6 +823,7 @@ func _on_lap_done(lap_time: float) -> void:
 
 
 var _hap_was_boosting := false
+var _hap_sonic := false
 var _hap_prev_vel := Vector3.ZERO
 var _hap_cool := 0.0
 
@@ -855,6 +870,11 @@ func _haptics_tick(dt: float) -> void:
 		return
 	if human.boosting and not _hap_was_boosting:
 		Haptics.boost_start()
+	var sonic := human.linear_velocity.length() >= human.supersonic_speed
+	if sonic and not _hap_sonic:
+		Sound.sfx("supersonic", null, -6.0)
+		Haptics.pulse(40, 0.4)
+	_hap_sonic = sonic
 	_hap_was_boosting = human.boosting
 	_hap_cool = maxf(0.0, _hap_cool - dt)
 	var dv := (human.linear_velocity - _hap_prev_vel).length()
@@ -919,7 +939,77 @@ func _update_progress(car: Car) -> void:
 			respawn_car(car)
 
 
-func respawn_car(car: Car) -> void:
+# ------------------------------------------------------------ demolitions --
+
+## Supersonic hits: a car above its supersonic speed that drives into
+## another car wrecks it. The wreck explodes, vanishes and respawns
+## DEMO_RESPAWN seconds later, standing still on the track.
+func _demolitions(dt: float) -> void:
+	for c in _demo_timers.keys():
+		_demo_timers[c] -= dt
+		if _demo_timers[c] <= 0.0:
+			_demo_timers.erase(c)
+			_unwreck(c)
+	if state != State.RACING:
+		return
+	for a in cars:
+		if a.demolished or a.finished:
+			continue
+		var va: Vector3 = a.linear_velocity
+		if va.length() < a.supersonic_speed:
+			continue
+		for b in cars:
+			if b == a or b.demolished or b.finished:
+				continue
+			var d: Vector3 = b.global_position - a.global_position
+			if d.length() > DEMO_REACH:
+				continue
+			# Must be driving into it, and faster than it in that direction.
+			var into := va.dot(d.normalized())
+			if into > a.supersonic_speed * 0.5 and into > b.linear_velocity.dot(d.normalized()) + 8.0:
+				_wreck(b, a)
+
+
+func _wreck(c: Car, by: Car) -> void:
+	demos += 1
+	var boom := Explosion.new()
+	add_child(boom)
+	boom.global_position = c.global_position
+	Sound.sfx("explosion", null if c == human or by == human else c.global_position, 0.0)
+	if c == human:
+		hud.flash("DEMOLISHED!", 1.2)
+		Haptics.pulse(300, 1.0)
+		camera.shake(0.9)
+	elif by == human:
+		hud.flash("DEMOLITION!  ·  %s" % c.display_name, 1.2)
+		camera.shake(0.4)
+		if not _is_test():
+			Achievements.unlock("demolition")
+	c.demolished = true
+	c.locked = true
+	c.visible = false
+	c.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	c.freeze = true
+	c.collision_layer = 0
+	c.collision_mask = 0
+	_demo_timers[c] = DEMO_RESPAWN
+
+
+func _unwreck(c: Car) -> void:
+	if not is_instance_valid(c):
+		return
+	c.freeze = false
+	c.collision_layer = 2
+	c.collision_mask = 1 | 2
+	c.visible = true
+	c.demolished = false
+	c.locked = state != State.RACING and state != State.DONE
+	if c.finished:
+		c.locked = c.controller == null
+	respawn_car(c, 0.0)   # standing start
+
+
+func respawn_car(car: Car, start_speed := 24.0) -> void:
 	if _autotest:
 		print("[respawn] %s at idx=%d pos=%s y=%.1f" % [car.display_name, car.track_index, str(car.global_position.snapped(Vector3.ONE)), car.global_position.y])
 	var i := car.safe_index
@@ -935,7 +1025,7 @@ func respawn_car(car: Car) -> void:
 		d += n
 	car.track_index = i
 	car.progress += d
-	car.respawn(track.spawn_transform(i, 0.0, 1.0), track.fwd(i) * 24.0)
+	car.respawn(track.spawn_transform(i, 0.0, 1.0), track.fwd(i) * start_speed)
 	if car == human:
 		hud.flash("RESPAWN", 1.0)
 
@@ -1070,6 +1160,9 @@ func _run_tests(dt: float) -> void:
 		if _champ_test:
 			_champ_test_step()
 			return
+		if _demo_test:
+			_demo_test_step()
+			return
 		if _replay_test and state == State.DONE:
 			_start_replay()
 			return
@@ -1123,6 +1216,56 @@ func _run_tests(dt: float) -> void:
 	elif _shot_path != "":
 		if _test_time > _shot_time and not _capturing:
 			_capture(_shot_path, true)
+
+
+var _demo_phase := 0
+var _demo_t := 0.0
+
+## Headless demolition check: one AI car is put just behind another at
+## supersonic speed; the one in front must be wrecked, stay gone for a
+## second, then come back standing still on the track.
+func _demo_test_step() -> void:
+	if state != State.RACING:
+		return
+	_demo_t += get_physics_process_delta_time()
+	var a: Car = cars[0]
+	var b: Car = cars[1]
+	match _demo_phase:
+		0:
+			if _demo_t > 2.0:
+				var i := b.track_index
+				b.respawn(track.spawn_transform(i, 0.0, 1.0), track.fwd(i) * 18.0)
+				var j := track.wrapi_idx(i - 4)
+				a.respawn(track.spawn_transform(j, 0.0, 1.0), track.fwd(j) * 60.0)
+				a.track_index = j
+				_demo_phase = 1
+				_demo_t = 0.0
+		1:
+			if b.demolished:
+				print("[demo] wrecked after %.2fs  (attacker %.0f km/h, explosion spawned)" % [_demo_t, a.speed_kmh()])
+				_demo_phase = 2
+				_demo_t = 0.0
+			elif _demo_t > 1.0:
+				print("[demo] RESULT FAIL (no demolition)")
+				get_tree().quit(1)
+		2:
+			if _shot_path != "" and _demo_t > 0.25 and not _capturing:
+				var p := b.global_position
+				var i := b.track_index
+				camera.fixed = true
+				camera.global_position = p + track.right(i) * 14.0 + track.fwd(i) * 6.0 + Vector3.UP * 4.0
+				camera.look_at(p, Vector3.UP)
+				_capture(_shot_path, true)
+			if not b.demolished:
+				print("[demo] respawned after %.2fs" % _demo_t)
+				_demo_phase = 3
+				_demo_t = 0.0
+		3:
+			if _demo_t > 0.03:
+				var ok := absf(_demo_t) > 0.0 and b.visible and b.linear_velocity.length() < 1.5 and b.global_position.distance_to(track.point(b.track_index)) < 6.0
+				print("[demo] after respawn: visible=%s speed=%.1f m/s on_track=%s demos=%d" % [str(b.visible), b.linear_velocity.length(), str(b.global_position.distance_to(track.point(b.track_index)) < 6.0), demos])
+				print("[demo] RESULT ", "PASS" if ok else "FAIL")
+				get_tree().quit(0 if ok else 1)
 
 
 ## Headless championship check: four all-AI rounds, points awarded after

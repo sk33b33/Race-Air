@@ -16,7 +16,8 @@ var _under_light: OmniLight3D
 var _flame: MeshInstance3D
 var _boost_particles: Array[GPUParticles3D] = []
 var _exhaust_light: OmniLight3D
-var _trails: Array[LightTrail] = []
+var _trails: Array[LightTrail] = []   ## red tail-light streaks
+var _sonic_trails: Array[LightTrail] = []   ## white streaks while supersonic
 var _land_sparks: GPUParticles3D
 var _spin_angle := 0.0
 var _boost_glow := 0.0
@@ -197,7 +198,7 @@ func set_paint_color(col: Color) -> void:
 		_trim_mat.emission = col
 	if _under_light != null and _glow_color == null:
 		_under_light.light_color = col
-	for t in _trails + _treads:
+	for t in _treads:
 		t.color = col
 
 
@@ -564,13 +565,27 @@ func _build_trails() -> void:
 		sp.position = Vector3(side * 0.85, _ground_y + 0.1, 1.5)
 		_drift_sparks.append(sp)
 	_build_lamp_fx()
-	for side in [-1.08, 1.08]:
+	# Tail-light trails: red streaks from the rear lamps of every car while
+	# it moves (the car models' own tail lights; nothing is added to the body).
+	for side in [-0.72, 0.72]:
 		var t := LightTrail.new()
 		t.anchor = self
-		t.local_offset = Vector3(side * 0.85, _ground_y + 1.0, 2.15)
-		t.color = car.body_color
+		t.local_offset = Vector3(side, _ground_y + 0.92, 2.05)
+		t.color = Color(1.0, 0.08, 0.1)
+		t.width = 0.06
+		t.lifetime = 0.45
 		add_child(t)
 		_trails.append(t)
+	# Supersonic: white-cyan streaks off the sides (the car can demolish).
+	for side in [-1.0, 1.0]:
+		var t := LightTrail.new()
+		t.anchor = self
+		t.local_offset = Vector3(side * 1.0, _ground_y + 0.55, 1.6)
+		t.color = Color(0.75, 0.95, 1.0)
+		t.width = 0.12
+		t.lifetime = 0.3
+		add_child(t)
+		_sonic_trails.append(t)
 
 
 ## Headlight beams in the night air (all cars on High, yours on Low).
@@ -710,9 +725,11 @@ func _process(delta: float) -> void:
 		_tag.visible = cam == null or cam.global_position.distance_to(global_position) > 14.0
 
 	var speed := v.length()
-	var trail_on := speed > 32.0 or boosting or car.wheels_on == 0
 	for t in _trails:
-		t.active = trail_on
+		t.active = fwd_speed > 6.0
+	var sonic := speed >= car.supersonic_speed
+	for t in _sonic_trails:
+		t.active = sonic
 	# Drift: glowing tyre marks and sparks while sliding on the ground.
 	var drifting := car.in_drift and car.grounded and speed > 12.0
 	for t in _treads:

@@ -238,6 +238,34 @@ def sfx_impact():
     return normalize(crunch + clank + body, 0.9)
 
 
+def _local_noise(seconds, seed):
+    """White noise from its own generator, so adding a sound doesn't shift
+    the shared random sequence (every other file stays byte-identical)."""
+    return np.random.default_rng(seed).uniform(-1.0, 1.0, int(seconds * SR))
+
+
+def sfx_explosion():
+    """Demolition: sharp crack, a rolling low boom and crackling debris."""
+    n = int(1.6 * SR)
+    t = t_axis(1.6)
+    crack = spectral_filter(_local_noise(1.6, 71), 800, 9000) * exp_decay(n, 0.03)
+    boom = spectral_filter(_local_noise(1.6, 72), 25, 260) * exp_decay(n, 0.45) * 2.2
+    thump = sine(48.0 * (1.0 + 1.2 * np.exp(-t * 18)), t) * exp_decay(n, 0.25)
+    grains = (_local_noise(1.6, 73) > 0.985).astype(float) * _local_noise(1.6, 74)
+    debris = spectral_filter(grains, 1500, 7000) * np.exp(-t / 0.6) * 1.5
+    return normalize(crack + boom + thump + debris, 0.95)
+
+
+def sfx_supersonic():
+    """Going supersonic: a quick airy crack with a rising whoosh."""
+    n = int(0.6 * SR)
+    t = t_axis(0.6)
+    crack = spectral_filter(_local_noise(0.6, 81), 1200, 10000) * exp_decay(n, 0.02)
+    whoosh = spectral_filter(_local_noise(0.6, 82), 400, 5000) * np.sin(np.pi * np.minimum(t / 0.6, 1.0)) ** 2 * 0.5
+    sweep = chirp(300, 1400, 0.6, 1.2) * exp_decay(n, 0.2) * 0.25
+    return normalize(crack + whoosh + sweep, 0.85)
+
+
 def sfx_boost_start():
     n = int(0.7 * SR)
     t = t_axis(0.7)
@@ -467,6 +495,7 @@ def main():
         "lap": arpeggio_chime([72, 79], 0.1, 0.5), "final_lap": arpeggio_chime([72, 76, 79, 84], 0.09, 0.6),
         "finish": sfx_finish(), "respawn": sfx_respawn(), "ui_click": sfx_ui_click(), "ui_tick": sfx_ui_tick(),
         "ui_lock": sfx_ui_lock(), "ui_whoosh": sfx_ui_whoosh(), "ui_confirm": sfx_ui_confirm(), "enter": sfx_enter(),
+        "explosion": sfx_explosion(), "supersonic": sfx_supersonic(),
     }
     for name, x in sfx.items():
         write_wav(os.path.join(ROOT, "sfx", name + ".wav"), x)

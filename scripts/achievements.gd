@@ -14,6 +14,7 @@ const LIST := [
 	{"id": "hard_win", "name": "GIANT SLAYER", "desc": "Win a race on Hard", "reward": "Gold Leaf paint"},
 	{"id": "both_tracks", "name": "TIME LORD", "desc": "Set a best lap on both tracks", "reward": ""},
 	{"id": "champion", "name": "CHAMPION", "desc": "Win a championship", "reward": "Gold boost flame"},
+	{"id": "demolition", "name": "WRECKING BALL", "desc": "Demolish a rival at supersonic speed", "reward": ""},
 ]
 
 ## Called with the achievement's entry when one is newly earned.

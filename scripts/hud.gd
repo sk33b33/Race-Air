@@ -199,6 +199,8 @@ func update_race(player: Car, cars_by_place: Array, total: int, lap: int, max_la
 	_lap_label.text = "PAUSE to skip" if _mode == "tutorial" else "LAP %d / %d" % [clampi(lap, 1, max_laps), max_laps]
 	_time_label.text = format_time(player.finish_time if player.finished else race_time)
 	var jump_status := "JUMP READY" if player.grounded else ("AIR JUMP READY" if player.air_jump_available else "AIR JUMP USED")
+	if player.linear_velocity.length() >= player.supersonic_speed:
+		jump_status = "SUPERSONIC"
 	_speedo.set_values(player.speed_kmh(), player.boost, player.boosting, jump_status)
 	_speed_label.text = "%d km/h" % int(player.speed_kmh())
 	_boost_bar.value = player.boost
