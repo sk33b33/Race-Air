@@ -8,6 +8,8 @@ var track: Track
 var lane := 0.0          ## preferred lateral offset (m)
 var skill := 1.0         ## 0.9 .. 1.0, scales top speed and boost use
 var pace_mult := 1.0     ## set by the race manager (light catch-up)
+var corner_bonus := 1.0  ## difficulty: >1 carries more speed through bends
+var boost_reserve := 20.0  ## difficulty: boost kept back before using it on straights
 var force_drift := false ## screenshots / debug: drift whenever moving
 var stuck_timer := 0.0
 var needs_respawn := false
@@ -52,7 +54,7 @@ func update(car: Car, dt: float) -> void:
 	if f2.dot(f1) < 0.0 and absf(lat) > 0.2:
 		bend = PI - bend
 	var top := car.max_speed * skill * pace_mult
-	var corner_speed := lerpf(top, 17.0, clampf(bend / 1.4, 0.0, 1.0))
+	var corner_speed := lerpf(top, 17.0 * corner_bonus, clampf(bend / 1.4, 0.0, 1.0))
 
 	if near_ramp or in_feature:
 		car.in_throttle = 1.0
@@ -68,7 +70,7 @@ func update(car: Car, dt: float) -> void:
 	var want_boost := false
 	if near_ramp and gap_dist < 110.0 and fwd_speed < car.boost_max_speed - 4.0:
 		want_boost = car.boost > 0.0
-	elif bend < 0.12 and aligned and car.boost > 20.0 * skill and fwd_speed > 18.0 and fwd_speed < top + 10.0:
+	elif bend < 0.12 and aligned and car.boost > boost_reserve * skill and fwd_speed > 18.0 and fwd_speed < top + 10.0:
 		want_boost = true
 	car.in_boost = want_boost
 

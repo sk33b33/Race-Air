@@ -334,8 +334,15 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 			car.landed.connect(func(air: float): camera.shake(clampf(air * 0.35, 0.1, 0.8)))
 			car.jumped.connect(func(is_double: bool): camera.shake(0.25 if is_double else 0.1))
 		else:
-			var skill: float = [1.0, 0.97, 0.94][k % 3]
-			car.controller = AIController.new(track, lane_offsets[k] * 0.5, skill)
+			var d: Dictionary = DIFFICULTY[_difficulty()]
+			var skill: float = d["skill"][k % 3]
+			var ai := AIController.new(track, lane_offsets[k] * 0.5, skill)
+			ai.corner_bonus = d["corner"]
+			ai.boost_reserve = d["reserve"]
+			car.controller = ai
+			car.max_speed *= d["car"]
+			car.boost_max_speed *= d["car"]
+			car.accel *= d["car"]
 		car.name = "Car_%d" % k
 		add_child(car)
 		cars.append(car)
@@ -521,6 +528,28 @@ func _freeze_unfinished() -> void:
 			c.locked = true
 
 
+## AI difficulty (Profile.difficulty): car = engine scale for AI cars,
+## skill = top-speed share per AI, corner = speed carried through bends,
+## reserve = boost kept back, pace = catch-up range (slower when ahead,
+## a little faster when behind; Easy never speeds up).
+const DIFFICULTY := [
+	{"car": 0.93, "skill": [0.93, 0.91, 0.89], "corner": 0.9, "reserve": 45.0, "pace": [0.85, 1.0]},
+	{"car": 1.0, "skill": [1.0, 0.97, 0.94], "corner": 1.0, "reserve": 20.0, "pace": [0.88, 1.06]},
+	{"car": 1.04, "skill": [1.0, 1.0, 0.98], "corner": 1.12, "reserve": 8.0, "pace": [0.95, 1.08]},
+]
+
+
+## Difficulty in use: --difficulty=N for tests, else the RACE tab choice
+## (tests default to Normal so saved settings don't change results).
+func _difficulty() -> int:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--difficulty="):
+			return clampi(int(arg.substr(13)), 0, 2)
+	if _autotest or _mechtest or _shot_path != "":
+		return 1
+	return Profile.difficulty
+
+
 ## Light catch-up so the pack stays together (never faster than skill allows).
 func _apply_catch_up() -> void:
 	if human == null:
@@ -528,7 +557,8 @@ func _apply_catch_up() -> void:
 	for c in cars:
 		if c.controller is AIController and c != human:
 			var gap_m := (c.progress - human.progress) * Track.SPACING
-			c.controller.pace_mult = clampf(1.0 - gap_m / 1500.0, 0.88, 1.06)
+			var pace: Array = DIFFICULTY[_difficulty()]["pace"]
+			c.controller.pace_mult = clampf(1.0 - gap_m / 1500.0, pace[0], pace[1])
 
 
 # ------------------------------------------------------------------- tests --
