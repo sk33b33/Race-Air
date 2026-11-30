@@ -144,6 +144,7 @@ func _build_body() -> void:
 	model_root.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * k), target_mid - mid * k)
 	_recolor(model)
 	_rig_wheels(wheel_meshes)
+	_check_wheels_straight()
 
 
 ## Repaints the car live (showroom paint swatches).
@@ -278,7 +279,8 @@ func _rig_wheels(meshes: Array[MeshInstance3D]) -> void:
 		var center: Vector3 = biggest[idx].get_center()  # the tyre's centre is the axle
 		# Some models are posed with the front wheels steered; undo that so
 		# the wheel spins true and our steering starts from straight ahead.
-		var unsteer := Basis(Vector3.UP, _modelled_steer_correction(groups[idx], center))
+		# Only front wheels can be modelled steered.
+		var unsteer := Basis(Vector3.UP, _modelled_steer_correction(groups[idx]) if idx < 2 else 0.0)
 		var steer := Node3D.new()
 		steer.position = center
 		add_child(steer)
@@ -292,6 +294,26 @@ func _rig_wheels(meshes: Array[MeshInstance3D]) -> void:
 		_wheel_steer[idx] = steer
 		_wheel_spin[idx] = spin
 		_wheel_rest_y[idx] = center.y
+
+
+## Warns if a rigged wheel is not facing straight ahead: seen from above, each
+## tyre must be narrower across the car (X) than along it (Z).
+func _check_wheels_straight() -> void:
+	for wi in 4:
+		var box := AABB()
+		var first := true
+		for m in _wheel_spin[wi].get_children():
+			var mi := m as MeshInstance3D
+			if mi == null or _local_aabb(mi).size.y < _wheel_radius_vis:
+				continue   # only the tyre / rim, not bolts or calipers
+			var xf := _rel_xform(mi)
+			var verts: PackedVector3Array = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for i in range(0, verts.size(), maxi(1, verts.size() / 2000)):
+				var p := xf * verts[i]
+				box = AABB(p, Vector3.ZERO) if first else box.expand(p)
+				first = false
+		if not first and box.size.x > box.size.z * 0.7:
+			push_warning("CarVisuals: %s wheel %d is not straight (%.2f x %.2f)" % [entry["id"], wi, box.size.x, box.size.z])
 
 
 ## Transform of a descendant node relative to this CarVisuals node.
@@ -717,31 +739,45 @@ static func _sub_mesh(arrays: Array, tri_index: PackedInt32Array, mat: Material)
 
 
 ## Yaw (radians) that turns a modelled-steered wheel back to straight ahead.
-## Uses the densest mesh of the corner (normally the rim): in the ground
-## plane its vertices spread most along the rolling direction, so a 2D
-## principal-axis fit gives the wheel's heading.
-func _modelled_steer_correction(group: Array, center: Vector3) -> float:
+## Uses the corner's tallest mesh (the tyre, a clean ring): seen from above
+## its vertices spread most along the rolling direction, so a 2D
+## principal-axis fit about their own mean gives the wheel's heading.
+## (Small parts such as wheel bolts sit off the axle and would mislead it.)
+## Real steer poses are well under 45 degrees; anything bigger is a
+## misread, so the wheel is left as modelled.
+func _modelled_steer_correction(group: Array) -> float:
 	var best: MeshInstance3D = null
-	var best_n := 0
+	var best_h := 0.0
 	for mi in group:
-		var n: int = (mi as MeshInstance3D).mesh.surface_get_array_len(0)
-		if n > best_n:
-			best_n = n
-			best = mi
-	if best == null or best_n < 50:
+		var m := mi as MeshInstance3D
+		if m.mesh.surface_get_array_len(0) < 50:
+			continue
+		var h := _local_aabb(m).size.y
+		if h > best_h:
+			best_h = h
+			best = m
+	if best == null:
 		return 0.0
 	var xf := _rel_xform(best)
 	var verts: PackedVector3Array = best.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var step := maxi(1, verts.size() / 4000)  # a subsample is plenty
+	var mean := Vector3.ZERO
+	var count := 0
+	for i in range(0, verts.size(), step):
+		mean += xf * verts[i]
+		count += 1
+	mean /= float(count)
 	var sxx := 0.0
 	var szz := 0.0
 	var sxz := 0.0
-	var step := maxi(1, verts.size() / 4000)  # a subsample is plenty
 	for i in range(0, verts.size(), step):
-		var p := xf * verts[i] - center
+		var p := xf * verts[i] - mean
 		sxx += p.x * p.x
 		szz += p.z * p.z
 		sxz += p.x * p.z
 	var phi := 0.5 * atan2(2.0 * sxz, sxx - szz)       # major-axis angle from +X
 	var a := atan2(-cos(phi), sin(phi))                 # yaw that maps it onto Z
 	a = wrapf(a, -PI * 0.5, PI * 0.5)
+	if absf(a) > deg_to_rad(45.0):
+		return 0.0
 	return a if absf(a) > deg_to_rad(2.0) else 0.0
