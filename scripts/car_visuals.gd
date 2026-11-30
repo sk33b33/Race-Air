@@ -20,6 +20,9 @@ var _trails: Array[LightTrail] = []
 var _land_sparks: GPUParticles3D
 var _spin_angle := 0.0
 var _boost_glow := 0.0
+var _shadow_mat: StandardMaterial3D
+var _shadow_mi: MeshInstance3D
+var _shadow_fade := 1.0
 var _tag: Label3D
 var _treads: Array[LightTrail] = []
 var _drift_sparks: Array[GPUParticles3D] = []
@@ -43,6 +46,7 @@ func _ready() -> void:
 	car.jumped.connect(_on_jumped)
 	car.landed.connect(_on_landed)
 	_build_body()
+	_build_contact_shadow()
 	_build_lights()
 	_build_boost_fx()
 	_build_trails()
@@ -53,6 +57,39 @@ func _ready() -> void:
 	if not car.is_human:
 		_build_name_tag()
 	apply_graphics()
+
+
+# ---------------------------------------------------------- contact shadow --
+
+## Soft dark patch under the car (all quality levels): grounds the car on
+## the glass deck, where real shadows are faint or off. Fades out in the air.
+func _build_contact_shadow() -> void:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	g.colors = PackedColorArray([Color(0, 0, 0, 0.92), Color(0, 0, 0, 0.62), Color(0, 0, 0, 0.0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 64
+	tex.height = 64
+	_shadow_mat = StandardMaterial3D.new()
+	_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_shadow_mat.albedo_texture = tex
+	_shadow_mat.albedo_color = Color(0.0, 0.0, 0.02, 1.0)
+	_shadow_mat.render_priority = 1          # after the glass deck
+	_shadow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var q := PlaneMesh.new()
+	q.size = Vector2(2.9, 5.6)               # a little wider / longer than the body
+	q.material = _shadow_mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.position = Vector3(0, _ground_y + 0.04, 0.1)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	_shadow_mi = mi
 
 
 # -------------------------------------------------------------------- body --
@@ -588,6 +625,21 @@ func _on_jumped(is_double: bool) -> void:
 # ------------------------------------------------------------------ update --
 
 func _process(delta: float) -> void:
+	# Contact shadow only while the wheels touch something.
+	if _shadow_mat != null:
+		var touching := 1.0 if car.wheels_on > 0 or car.freeze else 0.0
+		_shadow_fade = move_toward(_shadow_fade, touching, delta * 6.0)
+		_shadow_mat.albedo_color.a = _shadow_fade
+		# Sit just above where the tyres actually touch (the suspension
+		# compresses at speed, which would sink a fixed patch into the deck).
+		var sum := 0.0
+		var n := 0
+		for i in 4:
+			if car.wheel_dist[i] < car.suspension_rest + car.wheel_radius - 0.01:
+				sum += car.wheel_dist[i]
+				n += 1
+		if n > 0:
+			_shadow_mi.position.y = Car.WHEEL_MOUNTS[0].y - sum / n + 0.04
 	var v := car.linear_velocity
 	var b := car.global_transform.basis.orthonormalized()
 	var fwd_speed := v.dot(-b.z)

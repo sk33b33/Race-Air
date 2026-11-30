@@ -78,12 +78,26 @@ void fragment() {
 	vec3 interior = win_col * r.w * (lit * (0.45 + rnd * 0.55) + (1.0 - lit) * 0.035);
 	interior *= 1.0 - figure * 0.85;
 	interior += win_col * ceiling_light * 1.5;
+	// Blinds: some lit rooms have a blind pulled part way down (soft glow
+	// through the fabric, drawn on the window plane, not in the room).
+	float blind_h = step(0.55, hash12(cell + 5.3)) * hash12(cell + 9.1) * 0.8;
+	float blind = step(1.0 - blind_h, wf.y);
+	float slats = 0.75 + 0.25 * step(0.5, fract(wf.y * 18.0));
+	interior = mix(interior, win_col * lit * 0.32 * slats, blind);
+	// A few rooms with a TV: flickering cool light.
+	float tv = step(0.93, hash12(cell + 17.0)) * lit;
+	float flick = 0.6 + 0.4 * sin(TIME * 9.0 + rnd * 40.0) * sin(TIME * 3.7 + rnd * 11.0);
+	interior = mix(interior, vec3(0.45, 0.6, 1.0) * r.w * flick, tv * 0.8);
 	// Vertical accent seams on a few towers; crown glow near the top edge.
 	float seam = step(0.97, fract(horiz / 12.0)) * step(0.5, custom.a) * is_side;
 	float crown = smoothstep(top_y - 2.5, top_y - 0.5, world_pos.y) * is_side;
+	// LED floor bands every 8 floors on about a third of the towers.
+	float band_tower = step(0.25, custom.a) * step(custom.a, 0.58);
+	float band = step(0.965, fract(cell_uv.y / 8.0)) * band_tower * is_side;
+	band *= 0.75 + 0.25 * sin(horiz * 0.15 - TIME * 2.0);   // slow chase along the band
 	ALBEDO = facade_color;
 	METALLIC = 0.6;
 	ROUGHNESS = mix(0.25, 0.05, frame);       // window glass is glossier than the frame
 	EMISSION = interior * frame * is_side * window_energy
-			+ custom.rgb * (seam * 1.5 + crown * 3.0);
+			+ custom.rgb * (seam * 1.5 + crown * 3.0 + band * 2.2);
 }

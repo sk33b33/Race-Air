@@ -25,6 +25,8 @@ group_uniforms lights;
 uniform vec3 edge_color : source_color = vec3(0.1, 0.9, 1.0);
 uniform vec3 edge_color_b : source_color = vec3(1.0, 0.3, 0.8);
 uniform float pulse_speed = 45.0;
+uniform float spill_strength : hint_range(0.0, 2.0) = 0.45;  // rail light glowing onto the deck
+uniform float spill_width = 2.2;                               // metres the spill reaches in
 group_uniforms detail;
 uniform float road_width = 18.0;            // metres, to place studs and tyre marks
 uniform float bevel_strength : hint_range(0.0, 4.0) = 1.4;
@@ -147,7 +149,12 @@ void fragment() {
 	METALLIC = 0.0;
 	ROUGHNESS = clamp(0.06 + seam * 0.3 + rubber * 0.3 - wet * 0.04, 0.02, 1.0);
 	SPECULAR = 0.9;
-	EMISSION = through * (1.0 - solid)
+	// Neon spill: the edge strips light the glass near them, in streaks
+	// along the road (like a wet reflection), brightening with the pulses.
+	float edge_m = edge_dist * road_width;
+	float spill = exp(-edge_m / spill_width) * (0.55 + 0.45 * vnoise(vec2(mx * 1.3, y * 0.09)));
+	vec3 spill_col = edge_col * spill * spill_strength * (0.8 + pulse * 1.2) * (1.0 - fres * 0.5);
+	EMISSION = spill_col * (1.0 - solid) + through * (1.0 - solid)
 			+ sheen_color * fres * 0.35
 			+ circuit_color * c * circuit_energy * c_pulse * (1.0 - solid) * (1.0 - fres)
 			+ edge_col * edge * (2.2 + pulse * 3.0)
