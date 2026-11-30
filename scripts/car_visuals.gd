@@ -640,7 +640,7 @@ func _process(delta: float) -> void:
 				n += 1
 		if n > 0:
 			_shadow_mi.position.y = Car.WHEEL_MOUNTS[0].y - sum / n + 0.04
-	var v := car.linear_velocity
+	var v := car.vis_velocity()
 	var b := car.global_transform.basis.orthonormalized()
 	var fwd_speed := v.dot(-b.z)
 	_spin_angle = fmod(_spin_angle - fwd_speed / _wheel_radius_vis * delta, TAU)

@@ -5,6 +5,8 @@ extends CanvasLayer
 
 signal restart_requested
 signal menu_requested
+signal replay_requested
+signal photo_requested
 
 const CYAN := Color(0.1, 0.9, 1.0)
 const PINK := Color(1.0, 0.3, 0.8)
@@ -320,6 +322,9 @@ func _build_pause() -> void:
 	var r := _button("RESTART RACE")
 	r.pressed.connect(_on_pause_restart)
 	v.add_child(r)
+	var ph := _button("PHOTO MODE")
+	ph.pressed.connect(func(): photo_requested.emit())
+	v.add_child(ph)
 	var m := _button("GARAGE")
 	m.pressed.connect(_on_pause_menu)
 	v.add_child(m)
@@ -334,6 +339,12 @@ func _on_pause_restart() -> void:
 func _on_pause_menu() -> void:
 	set_paused(false)
 	menu_requested.emit()
+
+
+## Hides / restores the race HUD and pause panel around photo mode.
+func set_photo(on: bool, paused: bool) -> void:
+	_race.visible = not on
+	_pause.visible = (not on) and paused
 
 
 func set_paused(p: bool) -> void:
@@ -360,6 +371,9 @@ func _build_results() -> void:
 	_again_btn.pressed.connect(func(): restart_requested.emit())
 	var menu := _button("GARAGE")
 	menu.pressed.connect(func(): menu_requested.emit())
+	var rp := _button("REPLAY")
+	rp.pressed.connect(func(): replay_requested.emit())
+	row.add_child(rp)
 	row.add_child(_again_btn)
 	row.add_child(menu)
 	v.add_child(row)

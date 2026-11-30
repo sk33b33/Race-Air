@@ -81,6 +81,7 @@ var jump_cooldown := 0.0
 var air_time := 0.0
 var turtle_timer := 0.0
 var jumps_done := 0          ## stats, used by tests
+var visual_velocity := Vector3.INF  ## replays: velocity for visuals while the body is frozen
 var double_jumps_done := 0
 
 # Race bookkeeping (owned by the race manager)
@@ -164,6 +165,11 @@ func make_display() -> void:
 	locked = true
 	var d := rest_wheel_dist()
 	wheel_dist = [d, d, d, d]
+
+
+## Velocity as visuals / cameras should see it (replays pose frozen cars).
+func vis_velocity() -> Vector3:
+	return linear_velocity if visual_velocity == Vector3.INF else visual_velocity
 
 
 func add_boost(amount: float) -> void:

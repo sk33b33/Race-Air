@@ -9,7 +9,7 @@ extends Node3D
 ##   --shot=PATH  saves a screenshot a few seconds into the race, then quits
 ##   --low        start with LOW graphics quality
 
-enum State { TITLE, GARAGE, COUNTDOWN, RACING, DONE }
+enum State { TITLE, GARAGE, COUNTDOWN, RACING, DONE, REPLAY }
 
 const AI_NAMES := ["VOLT", "NOVA", "RIFT", "BLAZE"]
 const FINISH_GRACE := 25.0  ## seconds the race keeps going for AIs after you finish
@@ -46,6 +46,12 @@ var _new_best := false
 var _trial_test := false
 var _trial_runs := 0
 var tutorial: Tutorial
+var replay := Replay.new()
+var replay_ui: ReplayUI
+var photo: PhotoMode
+var _replay_t := 0.0
+var _tv_anchor := -1
+var _replay_test := false
 var _tutorial_end := -1.0
 var _tutorial_test := false
 var _tut_bot_t := 0.0
@@ -104,6 +110,26 @@ func _ready() -> void:
 	add_child(bindings)
 	garage.customize_keys.connect(func(): bindings.open())
 	garage.tutorial_requested.connect(_on_tutorial_requested)
+	replay_ui = ReplayUI.new()
+	add_child(replay_ui)
+	replay_ui.exit_requested.connect(_exit_replay)
+	replay_ui.photo_requested.connect(func():
+		replay_ui.playing = false
+		replay_ui.visible = false
+		photo.open(replay.cars[replay_ui.focus]))
+	replay_ui.seek.connect(func(t: float): _replay_t = t)
+	photo = PhotoMode.new()
+	add_child(photo)
+	photo.closed.connect(func():
+		if state == State.REPLAY:
+			replay_ui.visible = true
+		else:
+			hud.set_photo(false, get_tree().paused))
+	hud.replay_requested.connect(_start_replay)
+	hud.photo_requested.connect(func():
+		if human != null:
+			hud.set_photo(true, true)
+			photo.open(human))
 	bindings.closed.connect(func(): garage.refresh())
 	title = TitleScreen.new()
 	add_child(title)
@@ -135,6 +161,9 @@ func _ready() -> void:
 			_trial_test = true
 		elif arg == "--tutorialtest":
 			_tutorial_test = true
+		elif arg == "--replaytest":
+			_replay_test = true
+			_autotest = true
 		elif arg.begins_with("--shot="):
 			_shot_path = arg.substr(7)
 		elif arg.begins_with("--shot-time="):
@@ -208,6 +237,10 @@ func _ready() -> void:
 				shot_laps = int(arg.substr(7))
 		if "--trial" in OS.get_cmdline_user_args():
 			match_mode = "trial"
+		if "--replayshot" in OS.get_cmdline_user_args():
+			start_match(4, 1, true)
+			camera.process_mode = Node.PROCESS_MODE_ALWAYS
+			return
 		if "--tutorial" in OS.get_cmdline_user_args():
 			match_mode = "tutorial"
 		start_match(4, shot_laps)
@@ -284,6 +317,80 @@ func _on_tutorial_requested() -> void:
 	showroom.visible = false
 	match_mode = "tutorial"
 	start_match(1, 1)
+
+
+# ------------------------------------------------------------------ replay --
+
+func _start_replay() -> void:
+	if not replay.has_data():
+		return
+	state = State.REPLAY
+	get_tree().paused = false
+	replay.prepare()
+	hud.hide_all()
+	touch.hide_controls()
+	ghost.clear_car()
+	var names := []
+	var focus := 0
+	for k in replay.cars.size():
+		var c: Car = replay.cars[k]
+		names.append("YOU" if c == human else c.display_name)
+		if c == human:
+			focus = k
+	_replay_t = 0.0
+	_tv_anchor = -1
+	replay_ui.open(replay.length, names, focus)
+	replay.apply(0.0)
+
+
+func _exit_replay() -> void:
+	replay_ui.close()
+	camera.fixed = false
+	camera.fov = Profile.cam_fov
+	camera.target = human if human != null else (cars[0] if not cars.is_empty() else null)
+	replay.apply(replay.length)
+	state = State.DONE
+	hud.show_race()
+	hud.paused_allowed = false
+
+
+## Plays the replay: poses the cars and runs the camera director.
+func _replay_tick(dt: float) -> void:
+	if replay_ui.playing:
+		_replay_t += dt * replay_ui.speed
+		if _replay_t >= replay.length:
+			_replay_t = replay.length
+			replay_ui.playing = false
+			replay_ui._refresh()
+	replay.apply(_replay_t)
+	replay_ui.set_time(_replay_t)
+	var focus: Car = replay.cars[clampi(replay_ui.focus, 0, replay.cars.size() - 1)]
+	var idx := track.nearest_index(focus.global_position, focus.track_index)
+	focus.track_index = idx
+	# Auto mode: 6 s chase, 6 s trackside, alternating.
+	var tv := replay_ui.cam_mode == 2 or (replay_ui.cam_mode == 0 and fmod(_replay_t, 12.0) >= 6.0)
+	if tv:
+		# Trackside camera every 50 m, a little ahead of the car; cut to the
+		# next one once the car has passed it.
+		var step := 25
+		var anchor := track.wrapi_idx((idx / step + 1) * step)
+		if anchor != _tv_anchor:
+			_tv_anchor = anchor
+		var side := 1.0 if (_tv_anchor / step) % 2 == 0 else -1.0
+		var u := track.up_at(_tv_anchor)
+		camera.fixed = true
+		camera.global_position = track.point(_tv_anchor) + track.right(_tv_anchor) * side * (Track.WIDTH * 0.5 + 6.0) + u * 5.0
+		var to_car := focus.global_position - camera.global_position
+		if to_car.length() > 0.5:
+			camera.look_at(focus.global_position + u * 0.6, u if absf(to_car.normalized().dot(u)) < 0.95 else Vector3.UP)
+		camera.fov = clampf(1400.0 / maxf(to_car.length(), 1.0), 22.0, 70.0)
+	else:
+		_tv_anchor = -1
+		if camera.fixed or camera.target != focus:
+			camera.fixed = false
+			camera.target = focus
+			camera.fov = Profile.cam_fov
+			camera.snap()
 
 
 func _clear_cars() -> void:
@@ -418,6 +525,9 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 		car.locked = true
 	camera.target = human if human != null else cars[0]
 	camera.snap()
+	camera.fixed = false
+	replay_ui.close()
+	replay.begin(cars)
 	state = State.COUNTDOWN
 	countdown = 3.6
 	hud.show_race()
@@ -436,6 +546,11 @@ func _physics_process(dt: float) -> void:
 		_run_tests(dt)
 	if state == State.TITLE or state == State.GARAGE:
 		return
+	if state == State.REPLAY:
+		_replay_tick(dt)
+		return
+	if state != State.COUNTDOWN and race_time < 900.0:
+		replay.record(race_time)
 	for car in cars:
 		_update_progress(car)
 	_update_places()
@@ -671,7 +786,7 @@ func _check_finishes() -> void:
 			hud.show_results(_sorted_cars(), human, all_done or done_timer > FINISH_GRACE)
 		if all_done or done_timer > FINISH_GRACE:
 			_freeze_unfinished()
-	elif _autotest and all_done:
+	elif (_autotest or human == null) and all_done:
 		state = State.DONE
 
 
@@ -754,6 +869,21 @@ func _run_tests(dt: float) -> void:
 			for c in _sorted_cars():
 				parts.append("%s lap%.2f v=%d resp=%d" % [c.display_name, c.progress / track.count, int(c.speed_kmh()), c.respawns])
 			print("[autotest] t=%.0f  %s" % [race_time, " | ".join(parts)])
+		if _replay_test and state == State.DONE:
+			_start_replay()
+			return
+		if _replay_test and state == State.REPLAY:
+			if replay_ui.speed != 2.0:
+				replay_ui.speed = 2.0
+			var c: Car = replay.cars[0]
+			if _replay_t > replay.length * 0.5 and _replay_t < replay.length * 0.5 + dt * 3.0:
+				print("[replay] half-way t=%.1f/%.1f car0 at %s (tv=%s)" % [_replay_t, replay.length, str(c.global_position.snapped(Vector3.ONE)), str(camera.fixed)])
+			if _replay_t >= replay.length:
+				var ok := replay.length > 30.0 and c.global_position.distance_to(track.point(c.track_index)) < 30.0
+				print("[replay] samples=%d length=%.1fs end_on_track=%s" % [replay.tracks[0].size() / Replay.STRIDE, replay.length, str(ok)])
+				print("[replay] RESULT ", "PASS" if ok else "FAIL")
+				get_tree().quit(0 if ok else 1)
+			return
 		if state == State.DONE or _test_time > 300.0:
 			print("[autotest] RESULT finished_all=%s" % str(state == State.DONE))
 			print("[autotest] sounds played: ", sound.play_counts, "  music: ", sound._music_current)
@@ -771,6 +901,21 @@ func _run_tests(dt: float) -> void:
 			get_tree().quit(0 if tutorial.done else 1)
 	elif _shot_path != "" and _shot_at != "":
 		_triggered_shot(dt)
+	elif _shot_path != "" and "--replayshot" in OS.get_cmdline_user_args():
+		if state == State.DONE and done_timer > 0.2:
+			_start_replay()
+			replay_ui.cam_mode = 2 if "--tv" in OS.get_cmdline_user_args() else 1
+			replay_ui._refresh()
+			_replay_t = replay.length * 0.35
+		elif state == State.REPLAY and _replay_t > replay.length * 0.35 + 1.0 and not _capturing:
+			_capture(_shot_path, true)
+	elif _shot_path != "" and "--photoshot" in OS.get_cmdline_user_args():
+		if _test_time > _shot_time and not photo.visible:
+			hud.set_photo(true, false)
+			photo.open(human)
+			_shot_time = _test_time + 0.5
+		elif photo.visible and _test_time > _shot_time and not _capturing:
+			_capture(_shot_path, true)
 	elif _shot_path != "":
 		if _test_time > _shot_time and not _capturing:
 			_capture(_shot_path, true)

@@ -57,7 +57,7 @@ func _process(delta: float) -> void:
 		return
 	var t := target.get_global_transform_interpolated()
 	var pos := t.origin
-	var vel := target.linear_velocity
+	var vel := target.vis_velocity()
 	# On the road the camera rolls with the car (loops, corkscrew, banking).
 	# In the air it eases back to world-up and follows the travel direction,
 	# so air rolls and flips are seen as the car rotating, not the world.
