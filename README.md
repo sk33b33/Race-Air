@@ -61,7 +61,8 @@ The project is set up for Android:
 - the Mobile renderer on phones,
 - ETC2/ASTC texture compression,
 - the LOW graphics preset by default on a first run,
-- on-screen touch controls.
+- on-screen touch controls,
+- vibration (☰ → Controls → Vibration / rumble). In the Android export preset, tick **Permissions → Vibrate** or the phone won't vibrate.
 
 To build an APK:
 1. In Godot, open **Editor → Manage Export Templates** and install the templates.

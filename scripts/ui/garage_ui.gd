@@ -714,6 +714,13 @@ func _build_menu_page(id: String, color: Color) -> Control:
 				Profile.save_profile())
 			t.add_child(tm)
 			_menu_pages["touch_mode"] = tm
+			var vib := Neon.slider_row("Vibration / rumble", Neon.LIME, 0.0, 1.0, 0.05, Profile.vibration,
+					func(x): return "OFF" if x < 0.01 else "%d%%" % roundi(x * 100.0), func(x):
+						Profile.vibration = x
+						Profile.save_profile()
+						Haptics.pulse(60, 0.6))
+			t.add_child(vib)
+			_menu_pages["vibration"] = vib
 			var cust := Neon.button("CUSTOMIZE TOUCH LAYOUT", Neon.LIME, 16, Vector2(0, 46))
 			cust.focus_mode = Control.FOCUS_NONE
 			cust.pressed.connect(func():
@@ -850,6 +857,7 @@ func refresh() -> void:
 	Neon.set_segmented(_menu_pages["touch_mode"], maxi(0, ["auto", "on", "off"].find(Profile.touch_mode)))
 	_sync_gfx_rows()
 	_sync_cam_rows()
+	Neon.set_slider(_menu_pages["vibration"], Profile.vibration)
 	(_menu_pages["guide"] as Label).text = InputSetup.guide_text()
 	if _name_edit.text != Profile.player_name and not _name_edit.has_focus():
 		_name_edit.text = Profile.player_name

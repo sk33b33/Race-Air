@@ -395,8 +395,13 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 		if is_player:
 			car.controller = PlayerController.new()
 			human = car
-			car.landed.connect(func(air: float): camera.shake(clampf(air * 0.35, 0.1, 0.8)))
-			car.jumped.connect(func(is_double: bool): camera.shake(0.25 if is_double else 0.1))
+			car.landed.connect(func(air: float):
+				camera.shake(clampf(air * 0.35, 0.1, 0.8))
+				Haptics.landing(air))
+			car.jumped.connect(func(is_double: bool):
+				camera.shake(0.25 if is_double else 0.1)
+				Haptics.jump(is_double))
+			car.boost_collected.connect(Haptics.boost_pad)
 		else:
 			var d: Dictionary = DIFFICULTY[_difficulty()]
 			var skill: float = d["skill"][k % 3]
@@ -461,6 +466,7 @@ func _physics_process(dt: float) -> void:
 
 	if human != null:
 		camera.look_back = Input.is_action_pressed("look_back") and human.controller is PlayerController
+		_haptics_tick(dt)
 		var lap := int(floor(human.progress / track.count)) + 1
 		_update_sector_split(lap)
 		if state == State.RACING and _human_lap >= 1:
@@ -531,6 +537,27 @@ func _on_lap_done(lap_time: float) -> void:
 			hud.flash("NEW BEST LAP  ·  %s" % Hud.format_time(lap_time), 2.0)
 	if persist:
 		ghost.finish_lap(lap_time, t, human.model_index)
+
+
+var _hap_was_boosting := false
+var _hap_prev_vel := Vector3.ZERO
+var _hap_cool := 0.0
+
+## Vibration for boost starts and hard knocks (landings / jumps / pads use
+## the car's signals).
+func _haptics_tick(dt: float) -> void:
+	if human.controller is not PlayerController:
+		_hap_prev_vel = human.linear_velocity
+		return
+	if human.boosting and not _hap_was_boosting:
+		Haptics.boost_start()
+	_hap_was_boosting = human.boosting
+	_hap_cool = maxf(0.0, _hap_cool - dt)
+	var dv := (human.linear_velocity - _hap_prev_vel).length()
+	if dv > 10.0 and _hap_cool <= 0.0 and human.get_contact_count() > 0:
+		_hap_cool = 0.4
+		Haptics.impact(clampf(dv / 30.0, 0.0, 1.0))
+	_hap_prev_vel = human.linear_velocity
 
 
 ## Advances the tutorial; back to the garage a few seconds after the end.
