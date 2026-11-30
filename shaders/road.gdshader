@@ -99,7 +99,9 @@ void fragment() {
 	// Panel seams, chevrons.
 	float seam = step(0.985, fract(y / 8.0)) + (1.0 - smoothstep(0.0015, 0.003, abs(edge_dist - 0.06)));
 	float cy = fract(y / 50.0) * 50.0;
-	float chev = step(abs(x - 0.5), 0.12) * step(cy, 3.0) * step(abs((cy - 1.5) - abs(x - 0.5) * 12.0 + 0.6), 0.35);
+	// Chevron "^" every 50 m: the tip is ahead (larger y = driving direction),
+	// the arms trail back toward the road edges.
+	float chev = step(abs(x - 0.5), 0.12) * step(cy, 3.0) * step(abs((cy - 1.5) + abs(x - 0.5) * 12.0 - 0.6), 0.35);
 	float sector = step(0.5, fract(y / 120.0));
 	// Tyre marks (cloud the glass) and wet patches (clearer, glossier).
 	float band = exp(-pow((abs(mx - road_width * 0.5) - 1.9) / 0.9, 2.0));

@@ -18,7 +18,8 @@ void fragment() {
 	vec2 uv = UV;
 	float x = uv.x * 6.0 * dir;                 // 6 chevrons per board
 	float v = abs(uv.y - 0.5) * 2.0;            // 0 at the middle line, 1 at edges
-	float c = fract(x - v * 0.45 - TIME * speed - custom.g);
+	// x grows in the driving direction: the tip (v = 0) leads, arms trail.
+	float c = fract(x + v * 0.45 - TIME * speed - custom.g);
 	float on = step(0.5, c);
 	float border = step(0.42, max(abs(uv.x - 0.5) * 0.98, abs(uv.y - 0.5)));
 	vec3 col = mix(frame_color, color * (0.4 + on * 2.6), 1.0 - border * 0.85);
