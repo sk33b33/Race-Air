@@ -667,6 +667,19 @@ func _carousel_test() -> void:
 			t2 += dt
 		print("[carousel] nudge %+d -> slot %d (want %d) in %.2fs" % [d, showroom.selected, want, t2])
 		ok = ok and showroom.selected == want and showroom.is_settled()
+	# Once settled it must stay perfectly still and report the lock once,
+	# not every tick (that replayed the lock sound non-stop).
+	var lock_count := [0]
+	var count_lock := func(_i: int): lock_count[0] += 1
+	showroom.locked.connect(count_lock)
+	var rest_angle := showroom.angle
+	var drift := 0.0
+	for k in 240:
+		showroom.step_physics(dt)
+		drift = maxf(drift, absf(showroom.angle - rest_angle))
+	showroom.locked.disconnect(count_lock)
+	print("[carousel] at rest for 2 s: lock signals=%d  max movement=%.6f rad" % [lock_count[0], drift])
+	ok = ok and lock_count[0] == 0 and drift == 0.0
 	print("[carousel] RESULT ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 

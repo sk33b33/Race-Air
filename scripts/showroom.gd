@@ -25,6 +25,8 @@ const CAR_YAW := 35.0                       ## degrees: show cars three-quarter 
 @export var lock_response := 7.0            ## rad/s^2: how quickly speed follows that profile
 @export var nudge_speed := 3.5              ## rad/s cap for ◀ ▶ / arrow-key steps
 @export var nudge_decel := 5.0              ## rad/s^2: firmer braking profile for steps
+@export var camera_sway_up := 0.04          ## m: idle camera drift, vertical
+@export var camera_sway_side := 0.07        ## m: idle camera drift, sideways
 
 var camera: ChaseCamera
 var active := false
@@ -42,6 +44,7 @@ var _lock_slot := -9999          ## slot chosen when the coasting spin got slow 
 var _pads: Array[MeshInstance3D] = []
 var _pad_mats: Array[StandardMaterial3D] = []
 var _time := 0.0
+var _sway_off := false   ## Camera FX off: hold the camera perfectly still
 
 
 func _ready() -> void:
@@ -262,6 +265,8 @@ func step_physics(dt: float) -> void:
 		if _approach(_goto_slot * _step, nudge_speed, dt, nudge_decel, 14.0):
 			_goto_slot = -9999
 			locked.emit(posmod(-roundi(angle / _step), cars.size()))
+	elif _lock_slot == -9999 and spin == 0.0 and _on_slot():
+		pass   # at rest on a car: nothing to do (and no repeated lock signal)
 	else:
 		if _lock_slot == -9999:
 			spin *= exp(-friction * dt)      # energy loss while coasting
@@ -301,6 +306,11 @@ func _approach(target: float, cap: float, dt: float, decel: float, response: flo
 	return false
 
 
+## True when the turntable sits exactly on a car slot.
+func _on_slot() -> bool:
+	return absf(angle - roundf(angle / _step) * _step) < 1e-6
+
+
 func is_settled() -> bool:
 	return not _dragging and _goto_slot == -9999 and _lock_slot == -9999 and absf(spin) < 0.01 \
 			and absf(angle - roundf(angle / _step) * _step) < 0.001
@@ -316,8 +326,10 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	if active and camera != null:
+		_sway_off = not Profile.camera_fx
 		var d := VIEW_DIR.normalized()
-		var sway := Vector3(0, sin(_time * 0.4) * 0.15, 0) + d.cross(Vector3.UP) * sin(_time * 0.27) * 0.25
+		# A very slow, small drift keeps the shot alive without reading as shake.
+		var sway := (Vector3(0, sin(_time * 0.25), 0) * camera_sway_up + d.cross(Vector3.UP) * sin(_time * 0.17) * camera_sway_side) if not _sway_off else Vector3.ZERO
 		camera.global_position = global_position + d * (RADIUS + 8.8) + Vector3(0, 2.4, 0) + sway
 		camera.look_at(global_position + d * RADIUS + Vector3(0, 0.55, 0), Vector3.UP)
 
