@@ -392,8 +392,8 @@ func _build_tower_screens() -> void:
 		var n := Vector3(signf(to_c.x), 0, 0) if absf(to_c.x) > absf(to_c.z) else Vector3(0, 0, signf(to_c.z))
 		var face_w := size.z if absf(n.x) > 0.0 else size.x
 		var half_depth := (size.x if absf(n.x) > 0.0 else size.z) * 0.5
-		var w := face_w * rng.randf_range(0.55, 0.8)
-		var h := minf(size.y * 0.3, w * rng.randf_range(0.5, 1.1))
+		var w := face_w * rng.randf_range(0.72, 0.92)
+		var h := minf(size.y * 0.3, w * rng.randf_range(0.36, 0.62))   # wide, like the logo
 		var cy := pos.y + size.y * rng.randf_range(0.0, 0.25)
 		var center := Vector3(pos.x, cy, pos.z) + n * (half_depth + 0.4)
 		var x := Vector3.UP.cross(n)
@@ -404,6 +404,9 @@ func _build_tower_screens() -> void:
 	q.size = Vector2(1, 1)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/holo_screen.gdshader")
+	var logo: Texture2D = load("res://assets/ui/logo.png")
+	mat.set_shader_parameter("logo_tex", logo)
+	mat.set_shader_parameter("logo_aspect", float(logo.get_width()) / logo.get_height())
 	_multimesh(q, xforms, mat, custom)
 
 

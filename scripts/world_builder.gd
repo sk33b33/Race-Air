@@ -234,8 +234,28 @@ func _build_billboards() -> void:
 		panel.mesh = qm
 		panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(panel)
+		if s[0] == "RACE AIR":
+			# The game's logo artwork on both faces instead of plain text.
+			for face in [0.0, PI]:
+				var art := MeshInstance3D.new()
+				var am := QuadMesh.new()
+				am.size = Vector2(64, 21)
+				var lm := StandardMaterial3D.new()
+				lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				lm.albedo_texture = load("res://assets/ui/logo.png")
+				lm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				lm.emission_enabled = true
+				lm.emission_texture = lm.albedo_texture
+				lm.emission_energy_multiplier = 0.6
+				am.material = lm
+				art.mesh = am
+				art.rotation.y = face
+				art.position = Vector3(0, 0, 0.15 if face == 0.0 else -0.15)
+				art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(art)
+			qm.size = Vector2(70, 24)
 		# Two back-to-back labels so the text reads correctly from both sides.
-		for face in [0.0, PI]:
+		for face in ([] if s[0] == "RACE AIR" else [0.0, PI]):
 			var label := Label3D.new()
 			label.text = s[0]
 			label.font_size = 256

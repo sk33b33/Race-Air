@@ -1,6 +1,6 @@
 class_name TitleScreen
 extends CanvasLayer
-## "Touch to enter" screen over the orbiting city view. Any tap, click,
+## "Touch to enter" screen showing the Race Air key art. Any tap, click,
 ## key or pad button enters the garage.
 
 signal entered
@@ -10,6 +10,7 @@ var _prompt: Label
 var _sweeps: Array[ColorRect] = []
 var _left := false
 var _time := 0.0
+var _art: TextureRect
 
 
 func _ready() -> void:
@@ -19,13 +20,22 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 
-	# Dark gradient top and bottom so the text reads over the city.
+	# Key art, filling the screen (cropped, never stretched).
+	_art = TextureRect.new()
+	_art.texture = load("res://assets/ui/title.png")
+	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_art)
+
+	# Dark fade at the bottom so the prompt reads over the artwork.
 	var shade := TextureRect.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.35, 0.65, 1.0])
-	g.colors = PackedColorArray([Color(0, 0, 0.03, 0.75), Color(0, 0, 0.03, 0.15), Color(0, 0, 0.03, 0.15), Color(0, 0, 0.03, 0.85)])
+	g.offsets = PackedFloat32Array([0.0, 0.62, 1.0])
+	g.colors = PackedColorArray([Color(0, 0, 0.03, 0.0), Color(0, 0, 0.03, 0.0), Color(0, 0, 0.05, 0.8)])
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.fill_from = Vector2(0, 0)
@@ -34,48 +44,43 @@ func _ready() -> void:
 	shade.stretch_mode = TextureRect.STRETCH_SCALE
 	_root.add_child(shade)
 
-	# Sweeping neon light bars.
-	for i in 3:
-		var bar := ColorRect.new()
-		bar.color = Color([Neon.CYAN, Neon.PINK, Neon.VIOLET][i], 0.35)
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.size = Vector2(4000, 2 + i)
-		bar.position = Vector2(-1000, 250 + i * 40)
-		_root.add_child(bar)
-		_sweeps.append(bar)
+	# A neon sweep that glides across the art now and then.
+	var sweep := ColorRect.new()
+	sweep.color = Color(1, 1, 1, 0.07)
+	sweep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sweep.size = Vector2(160, 4000)
+	sweep.rotation = 0.35
+	_root.add_child(sweep)
+	_sweeps.append(sweep)
 
 	var v := VBoxContainer.new()
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 18)
+	v.alignment = BoxContainer.ALIGNMENT_END
+	v.add_theme_constant_override("separation", 6)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	Neon.place(v, Control.PRESET_FULL_RECT, 0, 0, 0, 0)
+	Neon.place(v, Control.PRESET_FULL_RECT, 0, 0, 0, -36)
 	_root.add_child(v)
-	var logo := Neon.label("RACE AIR", 170, Neon.CYAN)
-	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	logo.add_theme_constant_override("shadow_outline_size", 40)
-	v.add_child(logo)
-	var sub := Neon.label("DRIVE  ·  BOOST  ·  JUMP  ·  FLY", 28, Neon.PINK)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(sub)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 110)
-	v.add_child(gap)
-	_prompt = Neon.label("TOUCH TO ENTER", 38, Color.WHITE)
+	_prompt = Neon.label("TOUCH TO ENTER", 44, Color.WHITE)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.add_theme_color_override("font_shadow_color", Color(Neon.CYAN, 0.8))
+	_prompt.add_theme_constant_override("shadow_outline_size", 14)
 	v.add_child(_prompt)
-	var hint := Neon.label("tap · click · any key · any button", 18, Neon.DIM, false)
+	var hint := Neon.label("tap · click · any key · any button", 18, Neon.TEXT, false)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.modulate.a = 0.75
 	v.add_child(hint)
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	_prompt.modulate.a = 0.35 + 0.65 * (0.5 + 0.5 * sin(_time * 3.2))
-	var w := _root.get_viewport_rect().size.x
-	for i in _sweeps.size():
-		var bar := _sweeps[i]
-		bar.position.x = fmod(_time * (420.0 + i * 160.0), w * 2.0) - w * 1.5
-		bar.position.y = _root.get_viewport_rect().size.y * (0.28 + i * 0.05)
+	var vs := _root.get_viewport_rect().size
+	# Slow push-in on the artwork so the screen feels alive.
+	var z := 1.0 + 0.04 * (0.5 - 0.5 * cos(_time * 0.25))
+	_art.pivot_offset = vs * 0.5
+	_art.scale = Vector2(z, z)
+	# The sweep crosses every 6 s.
+	for bar in _sweeps:
+		bar.position = Vector2(fmod(_time, 6.0) / 6.0 * (vs.x + 1600.0) - 800.0, -1500.0)
 
 
 func _input(event: InputEvent) -> void:

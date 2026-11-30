@@ -26,5 +26,8 @@ What these licences mean for Race Air:
 
 "Volkswagen", "Golf", "GTI", "Ford", "Focus", "Tesla", "Roadster", "BMW" and "M3" are trademarks of their owners. Race Air is not affiliated with or endorsed by any car manufacturer.
 
+## Title art and logo
+`assets/ui/title.png` (the key art on the touch-to-enter screen) was supplied by the project owner for Race Air. `assets/ui/logo.png` is the RACE AIR logo cropped from it. The game shows it on the city's building screens and on the big floating sign.
+
 ## Everything else
 Code, shaders, track, sky, city, UI, sound effects and music are original to Race Air. The audio is synthesised by `tools/gen_audio.py`.
