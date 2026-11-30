@@ -310,6 +310,7 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	if match_mode == "trial":
 		ghost.spawn_car()
 	hud.set_mode(match_mode)
+	hud.set_track(track)
 	laps = l
 	race_time = 0.0
 	done_timer = 0.0
@@ -437,6 +438,10 @@ func _physics_process(dt: float) -> void:
 		_human_lap = lap
 		var wrong := human.linear_velocity.length() > 5.0 and human.linear_velocity.dot(track.fwd(human.track_index)) < -3.0 and human.grounded
 		hud.update_race(human, _sorted_cars(), cars.size(), lap, laps, race_time, wrong)
+		var gp := Vector3.INF
+		if match_mode == "trial" and ghost._car != null and ghost._car.visible:
+			gp = ghost._car.global_position
+		hud.update_minimap(cars, human, gp)
 
 
 

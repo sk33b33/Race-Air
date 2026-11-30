@@ -35,6 +35,7 @@ var _speedo: Speedometer
 var _fps: Label
 var _fps_t := 0.0
 var _mode := "race"
+var _minimap: Minimap
 var _trial_info := ""
 
 
@@ -120,6 +121,10 @@ func _build_race() -> void:
 	_place(_standings, Control.PRESET_TOP_RIGHT, -320, 28, -32, 200)
 	_race.add_child(_standings)
 
+	_minimap = Minimap.new()
+	_place(_minimap, Control.PRESET_TOP_RIGHT, -262, 210, -32, 440)
+	_race.add_child(_minimap)
+
 	var br := VBoxContainer.new()
 	_place(br, Control.PRESET_BOTTOM_RIGHT, -372, -190, -32, -24)
 	_speed_block = br
@@ -197,6 +202,15 @@ func update_race(player: Car, cars_by_place: Array, total: int, lap: int, max_la
 		_flash.modulate.a = 1.0
 	elif _flash_time <= 0.0:
 		_flash.text = ""
+
+
+func set_track(track: Track) -> void:
+	_minimap.set_track(track)
+
+
+## Feeds the minimap (cars and, in Time Trial, the ghost position).
+func update_minimap(cars: Array, player: Car, ghost_pos := Vector3.INF) -> void:
+	_minimap.update_cars(cars, player, ghost_pos)
 
 
 func set_mode(mode: String) -> void:
