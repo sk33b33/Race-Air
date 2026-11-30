@@ -64,16 +64,10 @@ func _ready() -> void:
 	world = WorldBuilder.new()
 	add_child(world)
 	world.build()
-	track = Track.new()
-	add_child(track)
-	track.build()
-	scenery = Scenery.new()
-	add_child(scenery)
-	scenery.build(track, world)
 	camera = ChaseCamera.new()
 	add_child(camera)
 	camera.make_current()
-	scenery.follow = camera
+	_build_track(_wanted_layout())
 	hud = Hud.new()
 	add_child(hud)
 	hud.restart_requested.connect(func(): start_match(num_players, laps))
@@ -252,8 +246,42 @@ func _clear_cars() -> void:
 
 # ------------------------------------------------------------------- setup --
 
+## The circuit to race: --track=N on the command line (tests / shots),
+## otherwise the one picked in the RACE tab.
+func _wanted_layout() -> int:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--track="):
+			return clampi(int(arg.substr(8)), 0, Track.LAYOUT_NAMES.size() - 1)
+	var testing := false
+	for arg in OS.get_cmdline_user_args():
+		if arg in ["--autotest", "--mechtest", "--tunneltest"] or arg.begins_with("--shot="):
+			testing = true
+	return 0 if testing else Profile.track
+
+
+## (Re)builds the track and its scenery for `layout`.
+func _build_track(layout: int) -> void:
+	if track != null:
+		remove_child(track)
+		track.queue_free()
+	if scenery != null:
+		remove_child(scenery)
+		scenery.queue_free()
+	Track.layout = layout
+	track = Track.new()
+	add_child(track)
+	track.build()
+	scenery = Scenery.new()
+	add_child(scenery)
+	scenery.build(track, world)
+	scenery.follow = camera
+	Graphics.apply(get_tree())
+
+
 func start_match(p: int, l: int, all_ai := false) -> void:
 	_clear_cars()
+	if track.layout_id != _wanted_layout():
+		_build_track(_wanted_layout())
 	num_players = clampi(p, 3, 4)
 	laps = l
 	race_time = 0.0

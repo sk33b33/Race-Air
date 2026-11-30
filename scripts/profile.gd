@@ -14,6 +14,10 @@ static var car_index := 0           ## CarRoster entry picked in the showroom
 static var paints := {}             ## roster id -> Color chosen in CAR SETUP
 static var racers := 4
 static var laps := 3
+static var track := 0                 ## Track.layout picked in the RACE tab
+static var mode := "race"             ## race / trial (time trial) / champ (championship)
+static var difficulty := 1            ## AI: 0 easy, 1 normal, 2 hard
+static var best_laps := {}            ## track index -> best lap time (s)
 static var music_volume := 0.8        ## 0..1
 static var cam_distance := 7.8        ## chase camera distance behind the car (m)
 static var cam_height := 2.7          ## chase camera height above the car (m)
@@ -45,6 +49,12 @@ static func load_profile() -> void:
 	paints = cfg.get_value("garage", "paints", paints)
 	racers = clampi(cfg.get_value("race", "racers", racers), 3, 4)
 	laps = clampi(cfg.get_value("race", "laps", laps), 1, 9)
+	track = clampi(cfg.get_value("race", "track", track), 0, Track.LAYOUT_NAMES.size() - 1)
+	mode = cfg.get_value("race", "mode", mode)
+	if not mode in ["race", "trial", "champ"]:
+		mode = "race"
+	difficulty = clampi(cfg.get_value("race", "difficulty", difficulty), 0, 2)
+	best_laps = cfg.get_value("stats", "best_laps", best_laps)
 	touch_mode = cfg.get_value("controls", "touch_mode", touch_mode)
 	music_volume = clampf(cfg.get_value("audio", "music", music_volume), 0.0, 1.0)
 	sfx_volume = clampf(cfg.get_value("audio", "sfx", sfx_volume), 0.0, 1.0)
@@ -72,6 +82,10 @@ static func save_profile() -> void:
 	cfg.set_value("garage", "paints", paints)
 	cfg.set_value("race", "racers", racers)
 	cfg.set_value("race", "laps", laps)
+	cfg.set_value("race", "track", track)
+	cfg.set_value("race", "mode", mode)
+	cfg.set_value("race", "difficulty", difficulty)
+	cfg.set_value("stats", "best_laps", best_laps)
 	cfg.set_value("controls", "touch_mode", touch_mode)
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
@@ -83,6 +97,11 @@ static func save_profile() -> void:
 	cfg.set_value("camera", "fov", cam_fov)
 	cfg.set_value("camera", "fx", camera_fx)
 	cfg.save(PATH)
+
+
+## Best lap on a track (any mode), or -1.
+static func best_lap_for(t: int) -> float:
+	return float(best_laps.get(t, -1.0))
 
 
 ## Paint for a roster car: the player's choice, else the car's default.

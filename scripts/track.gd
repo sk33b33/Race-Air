@@ -23,12 +23,19 @@ const LOOP_OFFSET := 26.0     ## sideways shift across the loop so entry and exi
 const LOOP_CENTER_Z := -100.0
 const HEARTLINE := 0.9       ## roll axis height above the road (≈ car centre of mass)
 const ROAD_STRIPS := 6        ## road split across its width so twisted sections stay smooth
-const GAP_START_XZ := Vector2(176, -42)
-const GAP_END_XZ := Vector2(176, -16)
 const BOOST_PAD_FRACTIONS := [0.03, 0.30, 0.47, 0.62, 0.9]
-## 360-degree tunnels (start, end) by XZ position: the road curls up into a
-## closed pipe you can drive all the way round.
-const TUNNELS := [[Vector2(0, -10), Vector2(0, -94)], [Vector2(176, 6), Vector2(171, 76)]]
+
+## Circuits. `layout` picks which one build() makes (Profile.track).
+const LAYOUT_NAMES := ["SKYLINE CIRCUIT", "SPIRAL HEIGHTS"]
+const LAYOUT_TAGS := ["Loop · corkscrew · twin tunnels", "Spiral climb · big jump · hills"]
+static var layout := 0
+
+## Per-layout features, set by the layout function:
+## jump gap (start, end) by XZ position, and 360-degree tunnels (start, end):
+## the road curls up into a closed pipe you can drive all the way round.
+var gap_xz: Array = []
+var tunnels: Array = []
+var layout_id := 0
 const TUNNEL_RADIUS := 10.5
 const TUNNEL_BLEND := 7        ## samples over which road + walls morph into the pipe
 const TUNNEL_SEGMENTS := 40    ## around the circumference
@@ -96,6 +103,64 @@ func _add(p: Vector3, roll_deg := 0.0) -> void:
 func _layout() -> void:
 	_cp.clear()
 	_roll.clear()
+	_loop_cp = Vector2i(-1, -1)
+	_cork_cp = Vector2i(-1, -1)
+	layout_id = clampi(layout, 0, LAYOUT_NAMES.size() - 1)
+	if layout_id == 1:
+		_layout_spiral()
+	else:
+		_layout_skyline()
+
+
+## Spiral Heights: a climbing 360-degree spiral (the road passes over its own
+## entry), an elevated straight into a big jump, a sweeping banked turn, a
+## tunnel, rollercoaster hills and a banked hairpin home.
+func _layout_spiral() -> void:
+	gap_xz = [Vector2(0, -192), Vector2(0, -222)]
+	tunnels = [[Vector2(181, -178), Vector2(181, -104)]]
+	_add(Vector3(0, 0, 40))
+	_add(Vector3(0, 0, 0))
+	_add(Vector3(0, 0, -50))
+	# Spiral: a full left-hand turn of radius 40 round (-40, -100), climbing
+	# 24 m, so it exits directly above its own entry heading the same way.
+	var c := Vector2(-40, -100)
+	for k in range(0, 17):
+		var th := -TAU * k / 16.0
+		var climb := 24.0 * smoothstep(0.0, 1.0, float(k) / 16.0)
+		_add(Vector3(c.x + 40.0 * cos(th), climb, c.y + 40.0 * sin(th)), -14.0 if k > 0 and k < 16 else -6.0)
+	# Elevated straight, kick-up and the jump gap (apex sits in the gap).
+	_add(Vector3(0, 24.5, -140))
+	_add(Vector3(0, 27, -175))
+	_add(Vector3(0, 29.5, -192))
+	_add(Vector3(0, 30.5, -207))
+	_add(Vector3(0, 26.5, -222))
+	_add(Vector3(0, 24.5, -246))
+	# Sweeping banked right onto the far side, descending gently all the way
+	# (a steep drop straight after the landing would launch cars off).
+	_add(Vector3(10, 22, -272), 10.0)
+	_add(Vector3(48, 18.5, -291), 18.0)
+	_add(Vector3(100, 14.5, -289), 20.0)
+	_add(Vector3(148, 10.5, -262), 16.0)
+	_add(Vector3(176, 6.5, -220), 8.0)
+	# Tunnel straight, then rollercoaster hills.
+	_add(Vector3(181, 3, -170))
+	_add(Vector3(181, 3, -110))
+	_add(Vector3(182, 4, -60))
+	_add(Vector3(182, 10, -25))
+	_add(Vector3(182, 3, 8))
+	_add(Vector3(182, 10, 40))
+	_add(Vector3(181, 3, 72))
+	# Banked hairpin back to the start straight.
+	_add(Vector3(174, 2, 118), 14.0)
+	_add(Vector3(148, 1.5, 158), 24.0)
+	_add(Vector3(100, 1, 172), 24.0)
+	_add(Vector3(52, 1, 156), 18.0)
+	_add(Vector3(16, 0.5, 104), 8.0)
+
+
+func _layout_skyline() -> void:
+	gap_xz = [Vector2(176, -42), Vector2(176, -16)]
+	tunnels = [[Vector2(0, -10), Vector2(0, -94)], [Vector2(176, 6), Vector2(171, 76)]]
 	# Start straight.
 	_add(Vector3(0, 0, 40))
 	_add(Vector3(0, 0, 0))
@@ -308,10 +373,10 @@ func is_upright(i: int) -> bool:
 
 
 func _find_gap() -> void:
-	gap_start = _nearest_xz(GAP_START_XZ)
-	gap_end = _nearest_xz(GAP_END_XZ)
+	gap_start = _nearest_xz(gap_xz[0])
+	gap_end = _nearest_xz(gap_xz[1])
 	tunnel_ranges.clear()
-	for t in TUNNELS:
+	for t in tunnels:
 		var a := _nearest_xz(t[0])
 		var b := _nearest_xz(t[1])
 		tunnel_ranges.append(Vector2i(mini(a, b), maxi(a, b)))

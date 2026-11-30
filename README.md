@@ -166,7 +166,7 @@ shaders/               Road, barriers, rails, car paint, sky, towers, pylons, ho
 ```
 
 ## Tuning
-All handling values are `@export` vars at the top of `scripts/car.gd` (speed, grip, turn rate, boost, jump/double-jump strength, air pitch/yaw/roll rates). The track layout is the `CONTROL_POINTS` list in `scripts/track.gd`. Add, move or raise points to reshape the circuit. `GAP_START_XZ` / `GAP_END_XZ` control where the jump gap sits.
+All handling values are `@export` vars at the top of `scripts/car.gd` (speed, grip, turn rate, boost, jump/double-jump strength, air pitch/yaw/roll rates). Each circuit is a layout function in `scripts/track.gd` (`_layout_skyline`, `_layout_spiral`). Add, move or raise its control points to reshape it; `gap_xz` and `tunnels` set where the jump gap and tunnels sit.
 
 ## Automated checks
 These run headless (no window):

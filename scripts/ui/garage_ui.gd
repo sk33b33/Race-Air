@@ -41,7 +41,9 @@ var _stat_tiles := {}
 var _credit_label: Label
 var _swatch_buttons: Array[Button] = []
 var _dots: Array[Panel] = []
-var _racers_btns: Array[Button] = []
+var _race_rows := {}
+var _mode_hint: Label
+var _track_tag: Label
 var _laps_value: Label
 var _profile_chip: Label
 var _menu_panel: PanelContainer
@@ -219,39 +221,57 @@ func _build_setup_page() -> Control:
 
 func _build_race_page() -> Control:
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
-	v.add_child(_section("RACERS", Neon.AMBER))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	v.add_child(row)
-	for n in [3, 4]:
-		var b := Neon.button("%d RACERS" % n, Neon.AMBER, 20, Vector2(190, 64))
-		b.toggle_mode = true
-		b.pressed.connect(func():
-			Profile.racers = n
-			Profile.save_profile()
-			refresh())
-		row.add_child(b)
-		_racers_btns.append(b)
+	v.add_theme_constant_override("separation", 10)
+	v.add_child(_section("MODE", Neon.AMBER))
+	_race_rows["mode"] = Neon.segmented(["RACE", "TIME TRIAL", "CHAMPIONSHIP"], 0, Neon.AMBER, func(i: int):
+		Profile.mode = ["race", "trial", "champ"][i]
+		Profile.save_profile()
+		refresh())
+	v.add_child(_race_rows["mode"])
+	_mode_hint = Neon.label("", 14, Neon.DIM, false)
+	_mode_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mode_hint.custom_minimum_size.x = PANEL_TEXT_W
+	v.add_child(_mode_hint)
+	v.add_child(_section("TRACK", Neon.AMBER))
+	_race_rows["track"] = Neon.segmented(Track.LAYOUT_NAMES, 0, Neon.AMBER, func(i: int):
+		Profile.track = i
+		Profile.save_profile()
+		refresh())
+	v.add_child(_race_rows["track"])
+	_track_tag = Neon.label("", 14, Neon.TEXT, false)
+	v.add_child(_track_tag)
+	_race_rows["opponents"] = VBoxContainer.new()
+	_race_rows["opponents"].add_theme_constant_override("separation", 10)
+	v.add_child(_race_rows["opponents"])
+	var opp: VBoxContainer = _race_rows["opponents"]
+	opp.add_child(_section("AI DIFFICULTY", Neon.AMBER))
+	_race_rows["difficulty"] = Neon.segmented(["EASY", "NORMAL", "HARD"], 1, Neon.AMBER, func(i: int):
+		Profile.difficulty = i
+		Profile.save_profile()
+		refresh())
+	opp.add_child(_race_rows["difficulty"])
+	opp.add_child(_section("RACERS", Neon.AMBER))
+	_race_rows["racers"] = Neon.segmented(["3 RACERS", "4 RACERS"], 1, Neon.AMBER, func(i: int):
+		Profile.racers = i + 3
+		Profile.save_profile()
+		refresh())
+	opp.add_child(_race_rows["racers"])
 	v.add_child(_section("LAPS", Neon.AMBER))
 	var lrow := HBoxContainer.new()
 	lrow.add_theme_constant_override("separation", 10)
 	v.add_child(lrow)
-	var minus := Neon.button("−", Neon.AMBER, 30, Vector2(64, 64))
+	var minus := Neon.button("−", Neon.AMBER, 28, Vector2(58, 52))
 	minus.pressed.connect(func(): _change_laps(-1))
-	var plus := Neon.button("+", Neon.AMBER, 30, Vector2(64, 64))
+	var plus := Neon.button("+", Neon.AMBER, 28, Vector2(58, 52))
 	plus.pressed.connect(func(): _change_laps(1))
 	var lp := Neon.panel(Neon.AMBER, 0.1, 10, 4)
-	lp.custom_minimum_size = Vector2(110, 64)
-	_laps_value = Neon.label("3", 32, Color.WHITE)
+	lp.custom_minimum_size = Vector2(100, 52)
+	_laps_value = Neon.label("3", 28, Color.WHITE)
 	_laps_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lp.add_child(_laps_value)
 	lrow.add_child(minus)
 	lrow.add_child(lp)
 	lrow.add_child(plus)
-	v.add_child(_section("TRACK", Neon.AMBER))
-	var t := Neon.label("Skyline Circuit · 1.1 km\nLoop · banked turns · jump gap · corkscrew", 17, Neon.TEXT, false)
-	v.add_child(t)
 	return v
 
 
@@ -798,8 +818,20 @@ func show_car(index: int) -> void:
 
 
 func refresh() -> void:
-	for i in _racers_btns.size():
-		_racers_btns[i].button_pressed = (i + 3 == Profile.racers)
+	Neon.set_segmented(_race_rows["mode"], ["race", "trial", "champ"].find(Profile.mode))
+	Neon.set_segmented(_race_rows["track"], Profile.track)
+	Neon.set_segmented(_race_rows["difficulty"], Profile.difficulty)
+	Neon.set_segmented(_race_rows["racers"], Profile.racers - 3)
+	_track_tag.text = Track.LAYOUT_TAGS[Profile.track]
+	_race_rows["opponents"].visible = Profile.mode != "trial"
+	var best_lap: float = Profile.best_lap_for(Profile.track)
+	match Profile.mode:
+		"trial":
+			_mode_hint.text = "Solo against the clock and your ghost. Best lap: %s" % (Hud.format_time(best_lap) if best_lap > 0.0 else "—")
+		"champ":
+			_mode_hint.text = "%d races, both tracks. Points per place: 10 · 6 · 3 · 1." % Championship.RACES
+		_:
+			_mode_hint.text = "Race the AI on the selected track."
 	_laps_value.text = str(Profile.laps)
 	var best := Hud.format_time(Profile.best_time) if Profile.best_time > 0.0 else "—"
 	_profile_stats.text = "%d RACES  ·  %d WINS  ·  %d PODIUMS" % [Profile.races, Profile.wins, Profile.podiums]

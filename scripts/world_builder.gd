@@ -216,7 +216,7 @@ func _build_billboards() -> void:
 	var signs := [
 		["RACE AIR", Vector3(-40, 75, -480), 0.0, ACCENTS[0]],
 		["BOOST · JUMP · FLY", Vector3(60, 50, -400), 0.0, ACCENTS[1]],
-		["SKYLINE CIRCUIT", Vector3(90, 45, 230), 180.0, ACCENTS[2]],
+		["NEON SKYLINE", Vector3(90, 45, 230), 180.0, ACCENTS[2]],
 		["DOUBLE JUMP ZONE", Vector3(330, 55, -40), -90.0, ACCENTS[3]]]
 	var holo := load("res://shaders/hologram.gdshader")
 	for s in signs:
