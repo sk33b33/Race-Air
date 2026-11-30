@@ -36,6 +36,17 @@ static var layout := 0
 var gap_xz: Array = []
 var tunnels: Array = []
 var layout_id := 0
+## Trapdoor (start, end XZ) dropping cars onto a lower road that runs under
+## the main one and rises to merge back at lower_end_xz. Empty = none.
+var trap_xz: Array = []
+var lower_end_xz := Vector2.ZERO
+const LOWER_DROP := 11.0       ## m the lower road sits beneath the main road
+const LOWER_RAMP := 30         ## samples over which the lower road rises to merge
+const MERGE_HOLE := 1.6        ## m: main deck is left open where the lower road is closer than this
+var trapdoor := Vector2i(-1, -1)   ## main samples covered by the trapdoor
+var lower_range := Vector2i(-1, -1)
+var _drop := {}                    ## main sample -> lower road depth below it
+var trap_node: Trapdoor
 const TUNNEL_RADIUS := 10.5
 const TUNNEL_BLEND := 7        ## samples over which road + walls morph into the pipe
 const TUNNEL_SEGMENTS := 40    ## around the circumference
@@ -70,12 +81,17 @@ func build() -> void:
 	_sample_spline()
 	_find_gap()
 	_build_road_and_walls()
+	_build_lower_road()
 	_build_rails()
 	_build_pylons()
 	_build_rings()
 	_build_markers()
 	_build_boost_pads()
 	_build_start_arch()
+	if trapdoor.x >= 0:
+		trap_node = Trapdoor.new()
+		add_child(trap_node)
+		trap_node.setup(self)
 
 
 # ---------------------------------------------------------------- sampling --
@@ -103,6 +119,7 @@ func _add(p: Vector3, roll_deg := 0.0) -> void:
 func _layout() -> void:
 	_cp.clear()
 	_roll.clear()
+	trap_xz = []
 	_loop_cp = Vector2i(-1, -1)
 	_cork_cp = Vector2i(-1, -1)
 	layout_id = clampi(layout, 0, LAYOUT_NAMES.size() - 1)
@@ -118,6 +135,10 @@ func _layout() -> void:
 func _layout_spiral() -> void:
 	gap_xz = [Vector2(0, -192), Vector2(0, -222)]
 	tunnels = [[Vector2(181, -178), Vector2(181, -104)]]
+	# Trapdoor on the elevated straight; the lower road runs underneath (also
+	# under the jump, catching short jumps) and merges back on the sweeper.
+	trap_xz = [Vector2(0, -116), Vector2(0, -168)]   # long enough that even boosting cars drop below the far lip
+	lower_end_xz = Vector2(106, -287.5)
 	_add(Vector3(0, 0, 40))
 	_add(Vector3(0, 0, 0))
 	_add(Vector3(0, 0, -50))
@@ -383,6 +404,62 @@ func _find_gap() -> void:
 		var a := _nearest_xz(t[0])
 		var b := _nearest_xz(t[1])
 		tunnel_ranges.append(Vector2i(mini(a, b), maxi(a, b)))
+	trapdoor = Vector2i(-1, -1)
+	lower_range = Vector2i(-1, -1)
+	_drop.clear()
+	if not trap_xz.is_empty():
+		var ta := _nearest_xz(trap_xz[0])
+		var tb := _nearest_xz(trap_xz[1])
+		trapdoor = Vector2i(mini(ta, tb), maxi(ta, tb))
+		lower_range = Vector2i(trapdoor.x - 4, _nearest_xz(lower_end_xz))
+		var ramp0 := lower_range.y - LOWER_RAMP
+		for i in range(lower_range.x, lower_range.y + 1):
+			var t := clampf(float(i - ramp0) / LOWER_RAMP, 0.0, 1.0)
+			_drop[i] = LOWER_DROP * (1.0 - smoothstep(0.0, 1.0, t))
+
+
+## Lower road centre under main sample i (the main road shifted down along
+## its own up vector, so banking matches where they merge).
+func lower_point(i: int) -> Vector3:
+	i = posmod(i, count)
+	var a := gap_start - 10
+	var b := gap_end + 10
+	if i > a and i < b and _drop.has(a) and _drop.has(b):
+		# Under the jump the lower road runs straight instead of copying the
+		# main road's crest (which would launch cars off it).
+		return _raw_lower(a).lerp(_raw_lower(b), float(i - a) / float(b - a))
+	return _raw_lower(i)
+
+
+func _raw_lower(i: int) -> Vector3:
+	return points[i] - ups[i] * float(_drop.get(i, 0.0))
+
+
+## True if pos (near main sample i) is on the lower road rather than the main one.
+func on_lower(i: int, pos: Vector3) -> bool:
+	i = posmod(i, count)
+	return _drop.has(i) and pos.distance_to(lower_point(i)) < pos.distance_to(points[i])
+
+
+## Centre of whichever road (main or lower) a car at pos is following, at sample i.
+func path_point(i: int, pos: Vector3, near_i: int) -> Vector3:
+	i = posmod(i, count)
+	if on_lower(near_i, pos) and _drop.has(i):
+		return lower_point(i)
+	return points[i]
+
+
+func has_lower(i: int) -> bool:
+	return _drop.has(posmod(i, count))
+
+
+## Main-deck samples left open: the trapdoor (doors fill it) and the end of
+## the merge, where the lower road comes up within MERGE_HOLE of it.
+func is_hole(i: int) -> bool:
+	i = posmod(i, count)
+	if trapdoor.x >= 0 and i >= trapdoor.x and i <= trapdoor.y:
+		return true
+	return _drop.has(i) and i > lower_range.x + 10 and float(_drop[i]) < MERGE_HOLE
 
 
 ## 0 = open road, 1 = closed pipe; ramps over TUNNEL_BLEND at each end.
@@ -535,6 +612,14 @@ func _build_road_and_walls() -> void:
 				_quad(tube, faces, a, b, c, d, na, nd, Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1))
 			dist += seg
 			continue
+		if is_hole(i):
+			# Open deck (trapdoor / merge): walls only.
+			var hi0 := ups[i] * WALL_HEIGHT
+			var hj0 := ups[j] * WALL_HEIGHT
+			_quad(wall, faces, li, lj, lj + hj0, li + hi0, rights[i], rights[j], Vector2(v0, 0), Vector2(v1, 0), Vector2(v1, 1), Vector2(v0, 1))
+			_quad(wall, faces, ri, ri + hi0, rj + hj0, rj, -rights[i], -rights[j], Vector2(v0, 0), Vector2(v0, 1), Vector2(v1, 1), Vector2(v1, 0))
+			dist += seg
+			continue
 		for k in ROAD_STRIPS:
 			var u0 := float(k) / ROAD_STRIPS
 			var u1 := float(k + 1) / ROAD_STRIPS
@@ -545,13 +630,25 @@ func _build_road_and_walls() -> void:
 		var hj := ups[j] * WALL_HEIGHT
 		_quad(wall, faces, li, lj, lj + hj, li + hi, rights[i], rights[j], Vector2(v0, 0), Vector2(v1, 0), Vector2(v1, 1), Vector2(v0, 1))
 		_quad(wall, faces, ri, ri + hi, rj + hj, rj, -rights[i], -rights[j], Vector2(v0, 0), Vector2(v0, 1), Vector2(v1, 1), Vector2(v1, 0))
-		# Deck underside: outer skirts and the bottom face (visual only).
+		# Deck underside: outer skirts and the bottom face (visual only),
+		# left out where the lower road comes up close underneath.
+		if float(_drop.get(i, 99.0)) < SLAB_DEPTH + 2.0:
+			dist += seg
+			continue
 		var di := -ups[i] * SLAB_DEPTH
 		var dj := -ups[j] * SLAB_DEPTH
 		_quad(under, no_collide, li, li + di, lj + dj, lj, -rights[i], -rights[j], Vector2(0, v0), Vector2(0.08, v0), Vector2(0.08, v1), Vector2(0, v1))
 		_quad(under, no_collide, ri, rj, rj + dj, ri + di, rights[i], rights[j], Vector2(1, v0), Vector2(1, v1), Vector2(0.92, v1), Vector2(0.92, v0))
 		_quad(under, no_collide, li + di, ri + di, rj + dj, lj + dj, -ups[i], -ups[j], Vector2(0.08, v0), Vector2(0.92, v0), Vector2(0.92, v1), Vector2(0.08, v1))
 		dist += seg
+	# Far lip of the trapdoor: a face down from the deck edge, so cars that
+	# fly the open trapdoor at speed hit it and drop instead of skimming over.
+	if trapdoor.x >= 0:
+		var e := trapdoor.y + 1
+		var el := points[e] - rights[e] * half
+		var er := points[e] + rights[e] * half
+		var ed := -ups[e] * 3.0
+		_quad(wall, faces, el, er, er + ed, el + ed, -fwds[e], -fwds[e], Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0))
 	# Front face of the landing so short jumps hit a wall instead of slipping under.
 	var g := gap_end
 	var gl := points[g] - rights[g] * half
@@ -782,9 +879,14 @@ func _build_rails() -> void:
 func _build_pylons() -> void:
 	var cols := []
 	for i in range(0, count, PYLON_EVERY):
-		if is_gap(i) or not is_upright(i) or _road_above_or_below(i):
+		if is_gap(i) or not is_upright(i) or _road_above_or_below(i) or has_lower(i):
 			continue
 		cols.append(i)
+	# The lower road's own columns (skipped where other road lies below).
+	for i in range(lower_range.x + 6, lower_range.y - LOWER_RAMP, PYLON_EVERY / 2):
+		if lower_range.x < 0 or not is_upright(i) or _lower_has_road_below(i):
+			continue
+		cols.append(-1 - i)   # negative = lower road column
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var cyl := CylinderMesh.new()
@@ -803,6 +905,9 @@ func _build_pylons() -> void:
 	for n in cols.size():
 		var i: int = cols[n]
 		var top := points[i] - ups[i] * SLAB_DEPTH
+		if i < 0:
+			i = -1 - i
+			top = lower_point(i) - ups[i] * SLAB_DEPTH
 		var h := top.y - FLOOR_Y
 		mm.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1, h, 1)), Vector3(top.x, FLOOR_Y + h * 0.5, top.z)))
 		var flat := Vector3(fwds[i].x, 0.0, fwds[i].z).normalized()
@@ -814,6 +919,102 @@ func _build_pylons() -> void:
 		mmi.multimesh = m
 		mmi.material_override = mat
 		add_child(mmi)
+
+
+func _lower_has_road_below(i: int) -> bool:
+	var p := lower_point(i)
+	for j in range(0, count, 2):
+		if has_lower(j):
+			continue
+		var q := points[j]
+		if Vector2(p.x - q.x, p.z - q.z).length() < WIDTH * 0.85 and q.y < p.y:
+			return true
+	return false
+
+
+## Lower road: same width / walls / glass as the main road, under it from
+## just before the trapdoor to the merge. Its own collision body.
+func _build_lower_road() -> void:
+	if lower_range.x < 0:
+		return
+	var road := SurfaceTool.new()
+	road.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wall := SurfaceTool.new()
+	wall.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var under := SurfaceTool.new()
+	under.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var faces := PackedVector3Array()
+	var no_collide := PackedVector3Array()
+	var half := WIDTH * 0.5
+	var dist := 0.0
+	for i in range(lower_range.x, lower_range.y):
+		var j := i + 1
+		var pi := lower_point(i)
+		var pj := lower_point(j)
+		var seg := pi.distance_to(pj)
+		var li := pi - rights[i] * half
+		var ri := pi + rights[i] * half
+		var lj := pj - rights[j] * half
+		var rj := pj + rights[j] * half
+		var v0 := dist
+		var v1 := dist + seg
+		for k in ROAD_STRIPS:
+			var u0 := float(k) / ROAD_STRIPS
+			var u1 := float(k + 1) / ROAD_STRIPS
+			_quad(road, faces, li.lerp(ri, u0), li.lerp(ri, u1), lj.lerp(rj, u1), lj.lerp(rj, u0), ups[i], ups[j],
+					Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1))
+		var hi := ups[i] * WALL_HEIGHT
+		var hj := ups[j] * WALL_HEIGHT
+		_quad(wall, faces, li, lj, lj + hj, li + hi, rights[i], rights[j], Vector2(v0, 0), Vector2(v1, 0), Vector2(v1, 1), Vector2(v0, 1))
+		_quad(wall, faces, ri, ri + hi, rj + hj, rj, -rights[i], -rights[j], Vector2(v0, 0), Vector2(v0, 1), Vector2(v1, 1), Vector2(v1, 0))
+		if float(_drop.get(i, 0.0)) > SLAB_DEPTH + 2.0:
+			var di := -ups[i] * SLAB_DEPTH
+			var dj := -ups[j] * SLAB_DEPTH
+			_quad(under, no_collide, li + di, ri + di, rj + dj, lj + dj, -ups[i], -ups[j], Vector2(0.08, v0), Vector2(0.92, v0), Vector2(0.92, v1), Vector2(0.08, v1))
+			_quad(under, no_collide, li, li + di, lj + dj, lj, -rights[i], -rights[j], Vector2(0, v0), Vector2(0.08, v0), Vector2(0.08, v1), Vector2(0, v1))
+			_quad(under, no_collide, ri, rj, rj + dj, ri + di, rights[i], rights[j], Vector2(1, v0), Vector2(1, v1), Vector2(0.92, v1), Vector2(0.92, v0))
+		dist += seg
+	# Back wall across the start so nothing drives off the open end.
+	var s := lower_range.x
+	var sl := lower_point(s) - rights[s] * half
+	var sr := lower_point(s) + rights[s] * half
+	var su := ups[s] * WALL_HEIGHT
+	_quad(wall, faces, sl, sl + su, sr + su, sr, fwds[s], fwds[s], Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0))
+	var road_mat := ShaderMaterial.new()
+	road_mat.shader = load("res://shaders/road.gdshader")
+	_register_glass(road_mat)
+	var rm := MeshInstance3D.new()
+	road.generate_tangents()
+	rm.mesh = road.commit()
+	rm.material_override = road_mat
+	add_child(rm)
+	var wm := MeshInstance3D.new()
+	wm.mesh = wall.commit()
+	var wall_mat := ShaderMaterial.new()
+	wall_mat.shader = load("res://shaders/wall.gdshader")
+	wm.material_override = wall_mat
+	wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(wm)
+	var um := MeshInstance3D.new()
+	um.mesh = under.commit()
+	var under_mat := ShaderMaterial.new()
+	under_mat.shader = load("res://shaders/track_under.gdshader")
+	_register_glass(under_mat)
+	um.material_override = under_mat
+	add_child(um)
+	var body := StaticBody3D.new()
+	body.collision_layer = LAYER_TRACK
+	body.collision_mask = 0
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.2
+	body.physics_material_override = pm
+	var cs := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	cs.shape = shape
+	body.add_child(cs)
+	add_child(body)
 
 
 ## Holographic rings the track threads through.

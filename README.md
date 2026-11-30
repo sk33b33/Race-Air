@@ -86,7 +86,7 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 - **Saving:** the profile, car choice, paints and race settings are saved locally in `user://profile.cfg`.
 
 ## Modes and extras
-- **Tracks:** **Skyline Circuit** (loop, ceiling run, twin tunnels, jump gap) and **Spiral Heights** (a climbing 360° spiral that passes over its own entry, a big jump, a tunnel, rollercoaster hills and a banked hairpin).
+- **Tracks:** **Skyline Circuit** (loop, ceiling run, twin tunnels, jump gap) and **Spiral Heights** (a climbing 360° spiral that passes over its own entry, a **trapdoor**, a big jump, a tunnel, rollercoaster hills and a banked hairpin). The trapdoor on the elevated straight opens every few seconds (its stripes flash red first). Fall through and you land on a **lower road** that runs underneath, past the jump, and climbs back to merge into the main track on the sweeper.
 - **Race:** you against 2–3 AI. **AI difficulty** changes their engines, cornering, boost use and how hard they catch up.
 - **Time Trial:** solo against the clock. Your best lap per track is saved and replays as a see-through **ghost car**, and sector splits show how far ahead or behind the ghost you are.
 - **Championship:** four races that alternate the tracks, with points 10 · 6 · 3 · 1. Standings show after every race. In the final round the podium shows the championship top three, with a golden trophy if you win.
@@ -95,6 +95,9 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 - **Start and finish:** a camera flyover of the grid before the countdown (any input skips it), and a neon **podium** with confetti after the race.
 - **Replay:** press REPLAY on the results screen. Play/pause, 0.5×/1×/2×, scrub the timeline, follow any car, and switch the camera between AUTO, CHASE and trackside TV shots.
 - **Photo mode:** from the pause menu or a replay. Orbit the car by dragging, zoom (wheel or pinch), set the lens, hide the UI and **SAVE** a PNG to your Pictures folder (or the game's data folder).
+- **Flips:** jump, then jump again with the stick pushed: forward = front flip, back = back flip, sideways = side flip, each with a push that way. Stick in the middle = normal double jump.
+- **Supersonic demolitions:** above about 200 km/h your car goes SUPERSONIC (white streaks, a sonic crack, shown on the speedometer). Hit another car like that and it explodes in a fireball and respawns a second later, standing still. AI cars can demolish you too.
+- **Tail-light trails:** every car leaves red streaks from its rear lights while moving.
 - **Vibration:** phones vibrate and gamepads rumble on landings, jumps, boosts and knocks. Set the strength (or off) in ☰ → Controls.
 - **Achievements:** nine goals, such as winning a race, a 360° air roll in one jump, 3 seconds of air, winning on Hard, or winning a championship. A banner slides in when you earn one, and the list is in ☰ → Profile. They unlock extra paints, rims, underglow and flame colours. Everything is earned by playing; nothing is for sale.
 
@@ -116,7 +119,8 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 | Jump | Space | A | **B** |
 | **Double jump** | Space again while airborne | A again while airborne | **B** again while airborne |
 | Boost | Shift | B | **A** |
-| **Air roll** left / right | Q / E (or hold Alt + A/D) | LB / RB | Hold **X** + joystick left/right |
+| **Air roll** left / right | Q / E (or hold Alt + A/D) | LB / RB | **X** = roll left; add **RL** / **RR**, or **AR** (hold + move the stick = free air roll) in the editor |
+| **Flip** | Space again + direction while airborne | A again + left stick | **B** again + joystick |
 | Look back | C | Right-stick click | Hold **Y** |
 | Pitch in the air | W (nose down) / S (nose up) | Left stick up/down | Joystick up/down |
 | Yaw in the air | A / D | Left stick left/right | Joystick left/right |
@@ -144,7 +148,8 @@ To change them, open ☰ → **Controls**:
 - **CUSTOMIZE LAYOUT** opens the editor:
   - **Tap** a control to show a red **✕**, then tap the ✕ to remove it.
   - **Long-press** a control, then drag it to move it.
-  - **+ ADD BUTTON** brings back removed controls or adds extras: drift, reset, pause, roll left, roll right.
+  - **+ ADD BUTTON** brings back removed controls or adds extras: drift, reset, pause, RL / RR (air roll left / right) and AR (free air roll: hold it and move the stick).
+- **STICK** (☰ → Controls): the **movement dead spot** (how far the stick must move before the car steers or drives, also used for gamepads) and the **flip dead spot** (how far to push it on the second jump to flip instead of double jumping).
   - **RESET LAYOUT** restores the default, and **DONE** saves your layout to your profile.
 
 You get one air jump per airtime. It works after a ground jump, and also after driving off the ramp.
@@ -194,5 +199,7 @@ godot --headless --path . -- --trialtest     # Time Trial: laps timed, ghost sav
 godot --headless --path . -- --tutorialtest  # a scripted driver completes every tutorial step
 godot --headless --path . -- --replaytest    # AI race, then the whole replay plays back
 godot --headless --path . -- --champtest     # four-round all-AI championship with points and alternating tracks
+godot --headless --path . -- --demotest      # a supersonic hit wrecks a car; it respawns 1 s later, standing still
+godot --headless --path . -- --traptest --track=1   # a car falls through the open trapdoor, drives the lower road and merges back
 ```
 Screenshot helper (needs a display): `godot --path . -- --shot=out.png --shot-time=10` (add `--low` for Low graphics)

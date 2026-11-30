@@ -187,6 +187,9 @@ func _ready() -> void:
 			_trial_test = true
 		elif arg == "--tutorialtest":
 			_tutorial_test = true
+		elif arg == "--traptest":
+			_trap_test = true
+			_autotest = true
 		elif arg == "--demotest":
 			_demo_test = true
 			_autotest = true
@@ -237,7 +240,11 @@ func _ready() -> void:
 				if arg.begins_with("--menu-page="):
 					garage._open_menu_page(arg.substr(12).to_upper())
 		return
-	if _demo_test:
+	if _trap_test:
+		Trapdoor.force_open = true
+		start_match(3, 2, true)
+		countdown = 0.7
+	elif _demo_test:
 		start_match(3, 3, true)
 		countdown = 0.7
 	elif _champ_test:
@@ -288,6 +295,13 @@ func _ready() -> void:
 		human.controller = AIController.new(track, 0.0, 0.93 if match_mode == "trial" else 1.0)
 		human.controller.force_drift = "--drift" in OS.get_cmdline_user_args()
 		camera.process_mode = Node.PROCESS_MODE_ALWAYS  # keeps framing while a capture pauses the game
+		if "--trapcam" in OS.get_cmdline_user_args() and track.trapdoor.x >= 0:
+			Trapdoor.force_open = "--open" in OS.get_cmdline_user_args()
+			camera.fixed = true
+			var ti := (track.trapdoor.x + track.trapdoor.y) / 2
+			camera.global_position = track.point(ti) + track.right(ti) * 30.0 - Vector3.UP * 2.0 - track.fwd(ti) * 34.0
+			camera.look_at(track.point(ti) - Vector3.UP * 4.0, Vector3.UP)
+			camera.fov = 60.0
 		if "--loopcam" in OS.get_cmdline_user_args():
 			# Outside view of the loop, from beside it.
 			camera.fixed = true
@@ -929,6 +943,7 @@ func _update_progress(car: Car) -> void:
 	if car.wheels_on >= 3 and car.global_transform.basis.y.dot(Vector3.UP) > 0.6 and not track.is_gap(idx):
 		car.safe_index = idx
 
+
 	var out_of_bounds := car.global_position.y < -14.0
 	var ai_stuck: bool = car.controller is AIController and car.controller.needs_respawn
 	if out_of_bounds or ai_stuck or car.reset_requested:
@@ -1163,6 +1178,9 @@ func _run_tests(dt: float) -> void:
 		if _demo_test:
 			_demo_test_step()
 			return
+		if _trap_test:
+			_trap_test_step()
+			return
 		if _replay_test and state == State.DONE:
 			_start_replay()
 			return
@@ -1218,8 +1236,42 @@ func _run_tests(dt: float) -> void:
 			_capture(_shot_path, true)
 
 
+var _trap_test := false
+var _trap := {}
 var _demo_phase := 0
 var _demo_t := 0.0
+
+## Headless trapdoor check (Spiral Heights, doors held open): an AI car is
+## placed just before the trapdoor; it must fall onto the lower road, drive
+## it, and merge back onto the main road with no respawn.
+func _trap_test_step() -> void:
+	if state != State.RACING:
+		return
+	var c: Car = cars[0]
+	if _trap.is_empty():
+		var i := track.wrapi_idx(track.trapdoor.x - 12)
+		c.respawn(track.spawn_transform(i, 0.0, 1.0), track.fwd(i) * 30.0)
+		c.track_index = i
+		_trap = {"t": 0.0, "resp": c.respawns, "lowest": 999.0, "on_lower": false}
+		return
+	_trap["t"] += get_physics_process_delta_time()
+	var idx := c.track_index
+	if track.has_lower(idx) and c.wheels_on >= 2:
+		var below_main := track.point(idx).y - c.global_position.y
+		if below_main > Track.LOWER_DROP - 3.0:
+			_trap["on_lower"] = true
+		_trap["lowest"] = minf(_trap["lowest"], c.global_position.y)
+	var past := idx > track.lower_range.y + 15 and idx < track.lower_range.y + 60
+	if past and c.wheels_on >= 2:
+		var on_main := absf(c.global_position.y - track.point(idx).y) < 2.5
+		var ok: bool = _trap["on_lower"] and on_main and c.respawns == _trap["resp"]
+		print("[trap] fell onto the lower road: %s  lowest y=%.1f  back on main road: %s  respawns: %d  (%.1fs)" % [str(_trap["on_lower"]), _trap["lowest"], str(on_main), c.respawns - _trap["resp"], _trap["t"]])
+		print("[trap] RESULT ", "PASS" if ok else "FAIL")
+		get_tree().quit(0 if ok else 1)
+	elif _trap["t"] > 40.0:
+		print("[trap] RESULT FAIL (timeout at idx %d, respawns %d)" % [idx, c.respawns - _trap["resp"]])
+		get_tree().quit(1)
+
 
 ## Headless demolition check: one AI car is put just behind another at
 ## supersonic speed; the one in front must be wrecked, stay gone for a

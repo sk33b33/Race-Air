@@ -19,6 +19,7 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 - Input actions are defined in `InputSetup.setup()`. Players can rebind them in `ui/binding_editor.gd`; saved rebinds (`Profile.key_bindings`) are applied by `InputSetup.apply_saved()`. A new player action needs a `REBINDABLE` entry. Never read keys directly, only actions.
 - Touch controls (`ui/touch_controls.gd`) only press the normal input actions; layouts live in `Profile.touch_layout`. Keep gameplay input in actions, never touch-specific.
 - Circuits: `Track.layout` picks the layout (`_layout_skyline`, `_layout_spiral`); each layout function sets its control points plus `gap_xz` and `tunnels`. `main._build_track()` rebuilds track + scenery when the choice changes. Keep new layouts inside the city ring (≈250 m from `WorldBuilder.CENTER`) and clear of the showroom, and check them with `--autotest --track=N`.
+- Trapdoor + lower road (Spiral Heights): `trap_xz` / `lower_end_xz` in the layout. The lower road is the main road shifted down along its up vector (`Track.lower_point`), flattened under the jump, rising to merge; the main deck is left open (`is_hole`) at the trapdoor and where the lower road comes up close. AI follows whichever road it is on (`Track.path_point`). `Trapdoor` animates the doors.
 - Tunnels (`Track.tunnels`) are closed pipes built by morphing the road+walls profile into a circle (`Track.tunnel_profile`); their surface is also the collision mesh.
 - The track supports loops and rolls: frames come from `Track._build_frames` (parallel transport in the loop, per-control-point roll, heartline offset). Cars use surface gravity while in contact (`Car._integrate_forces`).
 
@@ -34,6 +35,7 @@ godot --headless --path . -- --tutorialtest        # scripted driver completes e
 godot --headless --path . -- --replaytest          # AI race, then the whole replay plays back
 godot --headless --path . -- --champtest           # 4-round all-AI championship: points, alternating tracks
 godot --headless --path . -- --demotest            # supersonic hit wrecks a car; it respawns 1 s later, standing still
+godot --headless --path . -- --traptest --track=1  # fall through the trapdoor, drive the lower road, merge back
 godot --headless --path . -- --tunneltest          # a car must drive 360 degrees round the tunnel
 ```
 Never claim either check passed without running it.
