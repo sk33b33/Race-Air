@@ -42,7 +42,7 @@ var _last_motion_ms := 0
 var _goto_slot := -9999          ## keyboard target (slot units), or -9999 for free spin
 var _lock_slot := -9999          ## slot chosen when the coasting spin got slow enough to lock
 var _pads: Array[MeshInstance3D] = []
-var _pad_mats: Array[StandardMaterial3D] = []
+var _pad_mats: Array[ShaderMaterial] = []
 var _time := 0.0
 var _sway_off := false   ## Camera FX off: hold the camera perfectly still
 
@@ -94,11 +94,11 @@ func _build_stage() -> void:
 		spoke.transform = Transform3D(Basis(Vector3.UP, a), Vector3(sin(a), 0, cos(a)) * (RADIUS + 3.0) * 0.5 + Vector3(0, -0.59, 0))
 		_pivot.add_child(spoke)
 	# Static rim rings and underside.
-	for ring in [[RADIUS + 3.45, Neon.CYAN, 4.0, -0.6], [RADIUS + 3.0, Neon.PINK, 2.5, -1.05]]:
+	for ring in [[RADIUS + 3.45, Neon.CYAN, 2.0, -0.6], [RADIUS + 3.0, Neon.PINK, 1.8, -1.05]]:
 		var t := MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		tm.inner_radius = ring[0] - 0.08
-		tm.outer_radius = ring[0] + 0.08
+		tm.inner_radius = ring[0] - 0.05
+		tm.outer_radius = ring[0] + 0.05
 		tm.rings = 96
 		tm.ring_segments = 8
 		tm.material = _emissive(ring[1], ring[2])
@@ -165,8 +165,11 @@ func _build_cars() -> void:
 		pm.bottom_radius = 2.9
 		pm.height = 0.04
 		pm.radial_segments = 48
-		var mat := _emissive(Neon.CYAN, 0.4)
-		mat.albedo_color = Color(0.05, 0.08, 0.12)
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://shaders/showroom_pad.gdshader")
+		mat.set_shader_parameter("idle_color", Neon.CYAN)
+		mat.set_shader_parameter("front_color", Neon.PINK)
+		mat.set_shader_parameter("radius", 2.9)
 		pm.material = mat
 		pad.mesh = pm
 		pad.position = outward * RADIUS + Vector3(0, -0.58, 0)
@@ -341,5 +344,4 @@ func _update_pivot() -> void:
 	for i in _pads.size():
 		var rel := wrapf(i * _step + angle, -PI, PI)
 		var front := clampf(1.0 - absf(rel) / (_step * 0.6), 0.0, 1.0)
-		_pad_mats[i].emission = Neon.CYAN.lerp(Neon.PINK, front)
-		_pad_mats[i].emission_energy_multiplier = 0.25 + front * 0.7
+		_pad_mats[i].set_shader_parameter("front", front)

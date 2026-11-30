@@ -74,7 +74,12 @@ static func apply(tree: SceneTree) -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = clampf(scale, 0.4, 1.0)
 	var msaa: int = get_value("msaa")
-	vp.msaa_3d = Viewport.MSAA_4X if msaa >= 4 else (Viewport.MSAA_2X if msaa >= 2 else Viewport.MSAA_DISABLED)
+	# Distance blur (depth of field) combined with MSAA reads a wrong depth
+	# and smears the whole frame, near cars included. When blur is on, the
+	# anti-aliasing switches to screen-space SMAA, which works with it.
+	var use_smaa: bool = msaa > 0 and float(get_value("blur")) > 0.01
+	vp.msaa_3d = Viewport.MSAA_DISABLED if use_smaa else (Viewport.MSAA_4X if msaa >= 4 else (Viewport.MSAA_2X if msaa >= 2 else Viewport.MSAA_DISABLED))
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if use_smaa else Viewport.SCREEN_SPACE_AA_DISABLED
 	Engine.max_fps = int(get_value("fps_limit"))
 	tree.call_group("gfx", "apply_graphics")
 

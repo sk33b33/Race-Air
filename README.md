@@ -16,7 +16,7 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
 - **Feel:** camera shake on jumps and landings, FOV kick and speed lines when going fast, and a boost glow at the screen edges.
 - **Graphics settings** (☰ → **Graphics**, applied live, even mid-race):
   - **Quality preset:** LOW / MED / HIGH, or CUSTOM once you change anything.
-  - **Performance:** render resolution (50–100 %), frame rate limit (30 / 60 / max), MSAA, FPS counter.
+  - **Performance:** render resolution (50–100 %), frame rate limit (30 / 60 / max), anti-aliasing, FPS counter. With distance blur on, anti-aliasing uses SMAA instead of MSAA (MSAA breaks the blur's depth and smears the whole picture).
   - **Effects:** bloom, distance blur slider, reflections, ambient occlusion, volumetric fog, shadows (off/low/high), glass refraction, particles, car lights and beams, track lamp lights, high detail.
   - **Background:** sky motion (aurora, shooting stars, twinkle), searchlights, floating motes.
   - If a phone lags, start with LOW, then lower the resolution or cap at 30/60 FPS. Glass refraction off avoids a full-screen copy every frame.

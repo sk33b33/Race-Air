@@ -22,6 +22,6 @@ void fragment() {
 	float c = fract(x + v * 0.45 - TIME * speed - custom.g);
 	float on = step(0.5, c);
 	float border = step(0.42, max(abs(uv.x - 0.5) * 0.98, abs(uv.y - 0.5)));
-	vec3 col = mix(frame_color, color * (0.4 + on * 2.6), 1.0 - border * 0.85);
+	vec3 col = mix(frame_color, color * (0.3 + on * 1.7), 1.0 - border * 0.85);
 	ALBEDO = col;
 }

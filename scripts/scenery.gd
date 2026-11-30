@@ -501,7 +501,11 @@ func _build_sector_gates() -> void:
 			label.font_size = 96
 			label.pixel_size = 0.012
 			label.modulate = Color(1, 1, 1).lerp(col, 0.4)
-			label.outline_size = 0
+			# Dark outline and a later draw than the holo band keep it legible.
+			label.outline_size = 18
+			label.outline_modulate = Color(0.02, 0.02, 0.06, 0.85)
+			label.render_priority = 2
+			label.outline_render_priority = 1
 			label.double_sided = false
 			label.transform = Transform3D(Basis(r, u, -f) * Basis(Vector3.UP, face), p + u * 7.6 + (-f if face == 0.0 else f) * 0.06)
 			add_child(label)

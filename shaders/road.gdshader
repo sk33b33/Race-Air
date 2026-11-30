@@ -101,7 +101,12 @@ void fragment() {
 	float cy = fract(y / 50.0) * 50.0;
 	// Chevron "^" every 50 m: the tip is ahead (larger y = driving direction),
 	// the arms trail back toward the road edges.
-	float chev = step(abs(x - 0.5), 0.12) * step(cy, 3.0) * step(abs((cy - 1.5) + abs(x - 0.5) * 12.0 - 0.6), 0.35);
+	// Drawn as a glowing outline with a faint fill; a pulse runs forward.
+	float chev_d = abs((cy - 1.5) + abs(x - 0.5) * 12.0 - 0.6);         // metres from the V's centre line
+	float chev_in = step(abs(x - 0.5), 0.12) * step(cy, 3.0) * (1.0 - smoothstep(0.3, 0.34, chev_d));
+	float chev_edge = smoothstep(0.18, 0.3, chev_d) * chev_in;
+	float chev_pulse = 0.65 + 0.35 * sin(TIME * 7.0 - y * 0.6);
+	float chev = (chev_edge + chev_in * 0.15) * chev_pulse;
 	float sector = step(0.5, fract(y / 120.0));
 	// Tyre marks (cloud the glass) and wet patches (clearer, glossier).
 	float band = exp(-pow((abs(mx - road_width * 0.5) - 1.9) / 0.9, 2.0));
