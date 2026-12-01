@@ -1,6 +1,6 @@
 shader_type sky;
-// Night sky: gradient, horizon glow, twinkling stars, faint nebula and a
-// large ringed planet. All procedural, no textures.
+// Night sky: gradient, horizon glow, twinkling stars, faint nebula, aurora
+// and shooting stars. All procedural, no textures.
 
 group_uniforms gradient;
 uniform vec3 top_color : source_color = vec3(0.005, 0.005, 0.03);
@@ -12,11 +12,6 @@ uniform float star_brightness = 3.0;
 group_uniforms nebula;
 uniform vec3 nebula_a : source_color = vec3(0.25, 0.05, 0.45);
 uniform vec3 nebula_b : source_color = vec3(0.02, 0.25, 0.45);
-group_uniforms planet;
-uniform vec3 planet_dir = vec3(-0.45, 0.42, -0.79);
-uniform float planet_radius = 0.1;
-uniform vec3 planet_color : source_color = vec3(0.35, 0.2, 0.6);
-uniform vec3 ring_color : source_color = vec3(0.9, 0.6, 1.0);
 group_uniforms aurora;
 uniform vec3 aurora_a : source_color = vec3(0.1, 0.9, 0.7);
 uniform vec3 aurora_b : source_color = vec3(0.7, 0.2, 1.0);
@@ -115,31 +110,5 @@ void sky() {
 		}
 	}
 
-	// Ringed planet.
-	vec3 pd = normalize(planet_dir);
-	float cosang = dot(d, pd);
-	vec3 ax = normalize(cross(pd, vec3(0.2, 1.0, 0.1)));
-	vec3 ay = cross(ax, pd);
-	vec2 q = vec2(dot(d, ax), dot(d, ay));          // planar offset around the planet
-	float pr = length(q);
-	bool on_planet = cosang > 0.0 && pr < planet_radius;
-	// Tilted ring: ellipse in the planet's local plane.
-	vec2 rq = vec2(q.x * 0.94 + q.y * 0.34, (q.y * 0.94 - q.x * 0.34) / 0.22);
-	float rr = length(rq) / planet_radius;
-	float ring = smoothstep(1.35, 1.4, rr) * (1.0 - smoothstep(2.1, 2.2, rr)) * (0.6 + 0.4 * sin(rr * 40.0));
-	bool ring_front = rq.y < 0.0;
-	if (on_planet) {
-		float z = sqrt(max(0.0, 1.0 - pow(pr / planet_radius, 2.0)));
-		vec3 nrm = normalize(vec3(q / planet_radius, z));
-		float lit = clamp(dot(nrm, normalize(vec3(0.6, 0.4, 0.7))), 0.0, 1.0);
-		float bands = 0.75 + 0.25 * sin(q.y / planet_radius * 18.0 + fbm(vec3(q * 20.0, 1.0)) * 3.0);
-		vec3 pcol = planet_color * (0.08 + lit * 0.9) * bands;
-		pcol += glow_color * pow(1.0 - z, 3.0) * 0.8; // atmosphere rim
-		col = pcol;
-		if (ring_front) col += ring_color * ring * 0.5;
-	} else if (cosang > 0.0) {
-		col += ring_color * ring * 0.4;
-		col += glow_color * smoothstep(planet_radius * 1.6, planet_radius, pr) * 0.15; // halo
-	}
 	COLOR = col;
 }

@@ -591,24 +591,44 @@ func _build_trails() -> void:
 ## Headlight beams in the night air (all cars on High, yours on Low).
 func _build_lamp_fx() -> void:
 	if Graphics.high_quality or car.is_human:
+		var lamp: Vector3 = entry.get("lamp", Vector3(0.6, 0.62, -2.1))
 		var cone := CylinderMesh.new()
-		cone.top_radius = 3.2
-		cone.bottom_radius = 0.18
+		cone.top_radius = 2.6
+		cone.bottom_radius = 0.1
 		cone.height = 22.0
 		cone.radial_segments = 16
 		cone.cap_top = false
 		cone.cap_bottom = false
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://shaders/headlight_beam.gdshader")
-		for side in [-0.6, 0.6]:
+		for side in [-1.0, 1.0]:
 			var beam := MeshInstance3D.new()
 			beam.mesh = cone
 			beam.material_override = mat
 			beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			# Cylinder axis is +Y: tip it forward (-Z) and slightly down.
-			beam.transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5 - 0.06), Vector3(side, _ground_y + 0.75, -2.2 - 11.0))
+			# Cylinder axis is +Y: tip it forward (-Z) and slightly down, so
+			# the beam starts at the lens and comes down toward the road.
+			# Flattened (a headlight beam is wider than it is tall) so it
+			# doesn't climb above the bonnet.
+			var tilt := -PI * 0.5 - 0.05
+			var basis := Basis(Vector3.RIGHT, tilt) * Basis.from_scale(Vector3(1.0, 1.0, 0.4))
+			var axis := Vector3(0.0, -sin(0.05) * 11.0, -cos(0.05) * 11.0)   # from the tip to the cone's centre
+			beam.transform = Transform3D(basis, Vector3(side * lamp.x, _ground_y + lamp.y, lamp.z) + axis)
 			add_child(beam)
 			_fx_lights.append(beam)
+			if "--lampdbg" in OS.get_cmdline_user_args():
+				var dot := MeshInstance3D.new()
+				var sm := SphereMesh.new()
+				sm.radius = 0.04
+				sm.height = 0.08
+				var dm := StandardMaterial3D.new()
+				dm.albedo_color = Color(1, 0, 0)
+				dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				dm.no_depth_test = true
+				sm.material = dm
+				dot.mesh = sm
+				dot.position = Vector3(side * lamp.x, _ground_y + lamp.y, lamp.z)
+				add_child(dot)
 
 
 # ------------------------------------------------------------- one-shot fx --

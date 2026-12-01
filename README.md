@@ -12,7 +12,7 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
 - **Cars:** each grid slot gets a different car, so no model appears twice in a race. You drive the Golf GTI. The AIs drive the Focus RS, the Roadster and (in 4-car races) the BMW M3 E30. Each car is recoloured per racer, and its own wheels spin, steer and move with the suspension. The roster is in `scripts/car_roster.gd`.
 - **Car effects:** boost exhaust particles and light, light trails at speed, shock rings on jump and double jump, and sparks on hard landings.
 - **Track:** a road deck with panel detail, lane dashes and edge lights that pulse forward. Hex-pattern energy-glass barriers with neon tube rails, support pylons, holographic rings, and a lit underside you see when jumping the gap.
-- **World:** a procedural night sky with stars, nebula and a ringed planet. Below the track is a city skyline with randomly lit windows, blinking roof beacons and holo billboards, over a pulsing grid floor.
+- **World:** a procedural night sky with stars, nebula, aurora and shooting stars. Below the track is a city skyline with randomly lit windows, blinking roof beacons and holo billboards, over a pulsing grid floor.
 - **Feel:** camera shake on jumps and landings, FOV kick and speed lines when going fast, and a boost glow at the screen edges.
 - **Graphics settings** (☰ → **Graphics**, applied live, even mid-race):
   - **Quality preset:** LOW / MED / HIGH, or CUSTOM once you change anything.
