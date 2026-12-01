@@ -1056,7 +1056,7 @@ func _unwreck(c: Car) -> void:
 
 func respawn_car(car: Car, start_speed := 24.0) -> void:
 	if _autotest:
-		print("[respawn] %s at idx=%d pos=%s y=%.1f v=%.1f wheels=%d up=%s contacts=%d fwd=%s roadfwd=%s" % [car.display_name, car.track_index, str(car.global_position.snapped(Vector3.ONE)), car.global_position.y, car.linear_velocity.length(), car.wheels_on, str(car.global_transform.basis.y.snapped(Vector3.ONE*0.1)), car.get_contact_count(), str((-car.global_transform.basis.z).snapped(Vector3.ONE*0.1)), str(track.fwd(car.track_index).snapped(Vector3.ONE*0.1))])
+		print("[respawn] %s at idx=%d pos=%s y=%.1f" % [car.display_name, car.track_index, str(car.global_position.snapped(Vector3.ONE)), car.global_position.y])
 	var i := car.safe_index
 	if track.distance_to_gap(i) < 90.0 or track.is_gap(i):
 		i = track.wrapi_idx(track.gap_start - 60)  # give a run-up for the jump
@@ -1192,21 +1192,8 @@ func _apply_catch_up() -> void:
 var _mech := {}
 var _log_t := 0.0
 
-var _jt := 0.0
 func _run_tests(dt: float) -> void:
 	_test_time += dt
-	if _autotest and "--jumpdbg" in OS.get_cmdline_user_args() and state == State.RACING:
-		_jt += dt
-		if _jt >= 0.2:
-			_jt = 0.0
-			for c in cars:
-				var i := c.track_index
-				if (i >= track.gap_start - 20 and i <= track.gap_end + 70) or (i >= 0 and i < 40):
-					var rt := track.right(i)
-					var lat := (c.global_position - track.point(i)).dot(rt)
-					var fw := -c.global_transform.basis.z
-					var yaw := rad_to_deg(atan2(fw.dot(rt), fw.dot(track.fwd(i))))
-					print("[jd] %s idx=%d v=%.0f lat=%.1f yaw=%.0f wheels=%d y=%.1f vy=%.0f boost=%s" % [c.display_name, i, c.linear_velocity.length(), lat, yaw, c.wheels_on, c.global_position.y, c.linear_velocity.y, str(c.boosting)])
 	if _autotest:
 		_log_t += dt
 		if _log_t >= 10.0:

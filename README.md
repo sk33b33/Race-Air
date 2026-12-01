@@ -87,7 +87,8 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 
 ## Modes and extras
 - **Tracks:** **Skyline Circuit** (about 2 km: two vertical loops, a ramp jump, a climbing 360° helix, a trapdoor over a lower road, a second tunnel and a long ceiling run with about 90 m upside down) and **Spiral Heights** (a climbing 360° spiral that passes over its own entry, a **trapdoor**, a big jump, a tunnel, a ceiling run and a banked hairpin).
-- **Trapdoors** (both tracks): on the elevated straight after each spiral. They are open about half the time (stripes flash red first). Fall through and you land on a **lower road** that runs underneath and climbs back to merge into the main track.
+- **Trapdoors** (all three tracks): on a straight after a big feature. They are open about half the time (stripes flash red first). Fall through and you land on a **lower road** that runs underneath and climbs back to merge into the main track.
+- **Crossover** (about 1.9 km): a figure eight whose two halves cross on a **bridge** (one road passes over the other). It has a ramp jump, a vertical loop in each half, a trapdoor over a lower road, and a long ceiling run with about 90 m upside down.
 - **Race:** you against 2–3 AI. **AI difficulty** changes their engines, cornering, boost use and how hard they catch up.
 - **Time Trial:** solo against the clock. Your best lap per track is saved and replays as a see-through **ghost car**, and sector splits show how far ahead or behind the ghost you are.
 - **Championship:** four races that alternate the tracks, with points 10 · 6 · 3 · 1. Standings show after every race. In the final round the podium shows the championship top three, with a golden trophy if you win.
@@ -196,12 +197,12 @@ godot --headless --path . -- --mechtest   # verifies jump, double jump, air roll
 godot --headless --path . -- --autotest   # full 4-AI, 3-lap race; prints standings and exits 0 if everyone finishes
 godot --headless --path . -- --carouseltest  # garage carousel: flings lose energy, always lock onto a car, steps land right
 godot --headless --path . -- --tunneltest    # a car drives a full 360° round the tunnel with its wheels on the surface
-godot --headless --path . -- --autotest --track=1   # the same race on Spiral Heights (--difficulty=0..2 for AI level)
+godot --headless --path . -- --autotest --track=1   # the same race on Spiral Heights (--track=2 for Crossover; --difficulty=0..2 for AI level)
 godot --headless --path . -- --trialtest     # Time Trial: laps timed, ghost saved, then replayed next to the car
 godot --headless --path . -- --tutorialtest  # a scripted driver completes every tutorial step
 godot --headless --path . -- --replaytest    # AI race, then the whole replay plays back
 godot --headless --path . -- --champtest     # four-round all-AI championship with points and alternating tracks
 godot --headless --path . -- --demotest      # a supersonic hit wrecks a car; it respawns 1 s later, standing still
-godot --headless --path . -- --traptest --track=1   # a car falls through the open trapdoor, drives the lower road and merges back
+godot --headless --path . -- --traptest --track=1   # a car falls through the open trapdoor, drives the lower road and merges back (also --track=2)
 ```
 Screenshot helper (needs a display): `godot --path . -- --shot=out.png --shot-time=10` (add `--low` for Low graphics)
