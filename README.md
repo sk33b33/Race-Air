@@ -149,6 +149,7 @@ To change them, open ☰ → **Controls**:
   - **Tap** a control to show a red **✕**, then tap the ✕ to remove it.
   - **Long-press** a control, then drag it to move it.
   - **+ ADD BUTTON** brings back removed controls or adds extras: drift, reset, pause, RL / RR (air roll left / right) and AR (free air roll: hold it and move the stick).
+- **Auto accelerate** (☰ → Controls → DRIVING): your car drives forward by itself, and brake / stick down still brakes and reverses. On by default on a phone's first run.
 - **STICK** (☰ → Controls): the **movement dead spot** (how far the stick must move before the car steers or drives, also used for gamepads) and the **flip dead spot** (how far to push it on the second jump to flip instead of double jumping).
   - **RESET LAYOUT** restores the default, and **DONE** saves your layout to your profile.
 

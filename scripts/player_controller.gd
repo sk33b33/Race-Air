@@ -3,7 +3,11 @@ extends RefCounted
 ## Reads the local player's input into the car's intent fields.
 
 func update(car: Car, _dt: float) -> void:
-	car.in_throttle = Input.get_action_strength("accelerate") - Input.get_action_strength("brake")
+	var brake := Input.get_action_strength("brake")
+	car.in_throttle = Input.get_action_strength("accelerate") - brake
+	# Auto accelerate: full throttle unless braking / reversing.
+	if Profile.auto_accelerate and brake < 0.1:
+		car.in_throttle = 1.0
 	car.in_steer = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
 	car.in_pitch = Input.get_action_strength("pitch_up") - Input.get_action_strength("pitch_down")
 	car.in_roll = Input.get_action_strength("air_roll_right") - Input.get_action_strength("air_roll_left")

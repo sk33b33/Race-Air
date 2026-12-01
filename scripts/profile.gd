@@ -20,6 +20,7 @@ static var track := 0                 ## Track.layout picked in the RACE tab
 static var mode := "race"             ## race / trial (time trial) / champ (championship)
 static var difficulty := 1            ## AI: 0 easy, 1 normal, 2 hard
 static var best_laps := {}            ## track index -> best lap time (s)
+static var auto_accelerate := false     ## player's car drives forward on its own (brake still works)
 static var move_deadzone := 0.15       ## stick dead spot for steering / driving (0..0.6)
 static var flip_deadzone := 0.5        ## stick push needed for a flip on the second jump
 static var vibration := 0.8           ## vibration / rumble strength, 0 = off
@@ -45,6 +46,7 @@ static func load_profile() -> void:
 		# First run: phones and tablets start on the LOW preset.
 		if OS.has_feature("mobile"):
 			Graphics.set_preset("low")
+			auto_accelerate = true   # phones: one less thing to hold
 		return
 	player_name = cfg.get_value("profile", "name", player_name)
 	races = cfg.get_value("stats", "races", races)
@@ -65,6 +67,7 @@ static func load_profile() -> void:
 	best_laps = cfg.get_value("stats", "best_laps", best_laps)
 	tutorial_done = cfg.get_value("profile", "tutorial_done", races > 0)
 	vibration = clampf(cfg.get_value("controls", "vibration", vibration), 0.0, 1.0)
+	auto_accelerate = cfg.get_value("controls", "auto_accelerate", auto_accelerate)
 	move_deadzone = clampf(cfg.get_value("controls", "move_deadzone", move_deadzone), 0.0, 0.6)
 	flip_deadzone = clampf(cfg.get_value("controls", "flip_deadzone", flip_deadzone), 0.1, 0.95)
 	touch_mode = cfg.get_value("controls", "touch_mode", touch_mode)
@@ -102,6 +105,7 @@ static func save_profile() -> void:
 	cfg.set_value("stats", "best_laps", best_laps)
 	cfg.set_value("profile", "tutorial_done", tutorial_done)
 	cfg.set_value("controls", "vibration", vibration)
+	cfg.set_value("controls", "auto_accelerate", auto_accelerate)
 	cfg.set_value("controls", "move_deadzone", move_deadzone)
 	cfg.set_value("controls", "flip_deadzone", flip_deadzone)
 	cfg.set_value("controls", "touch_mode", touch_mode)

@@ -783,6 +783,14 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			keys.pressed.connect(func(): customize_keys.emit())
 			kb.add_child(keys)
 			v.add_child(Neon.card_root(kb))
+			var dv := Neon.card("DRIVING", "▶", Neon.PINK)
+			var aa := Neon.switch_row("Auto accelerate", Neon.PINK, Profile.auto_accelerate, func(on: bool):
+				Profile.auto_accelerate = on
+				Profile.save_profile())
+			dv.add_child(aa)
+			_menu_pages["auto_acc"] = aa
+			dv.add_child(_hint("Your car drives forward by itself. Brake / stick down still brakes and reverses."))
+			v.add_child(Neon.card_root(dv))
 			var st := Neon.card("STICK", "◎", Neon.AMBER)
 			var md := Neon.slider_row("Movement dead spot", Neon.AMBER, 0.0, 0.6, 0.01, Profile.move_deadzone,
 					func(x): return "%d%%" % roundi(x * 100.0), func(x):
@@ -957,6 +965,7 @@ func refresh() -> void:
 	_sync_cam_rows()
 	Neon.set_slider(_menu_pages["vibration"], Profile.vibration)
 	Neon.set_slider(_menu_pages["move_dz"], Profile.move_deadzone)
+	Neon.set_switch(_menu_pages["auto_acc"], Profile.auto_accelerate)
 	Neon.set_slider(_menu_pages["flip_dz"], Profile.flip_deadzone)
 	(_menu_pages["guide"] as Label).text = InputSetup.guide_text()
 	if _name_edit.text != Profile.player_name and not _name_edit.has_focus():
