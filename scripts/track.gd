@@ -27,7 +27,7 @@ const BOOST_PAD_FRACTIONS := [0.03, 0.30, 0.47, 0.62, 0.9]
 
 ## Circuits. `layout` picks which one build() makes (Profile.track).
 const LAYOUT_NAMES := ["SKYLINE CIRCUIT", "SPIRAL HEIGHTS", "CROSSOVER"]
-const LAYOUT_TAGS := ["2 km · two loops · helix · trapdoor · ceiling run", "Spiral · trapdoor · big jump · ceiling run", "Figure eight · bridge crossing · 2 loops · jump · trapdoor · ceiling run"]
+const LAYOUT_TAGS := ["2 km · two loops · helix · trapdoor · ceiling run", "Spiral · trapdoor · big jump · ceiling run", "Figure eight · 2 loops · jump · trapdoor · ceiling run"]
 static var layout := 0
 
 ## Per-layout features, set by the layout function:
