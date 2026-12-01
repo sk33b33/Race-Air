@@ -145,12 +145,14 @@ func _build_stage() -> void:
 	spot.light_energy = 3.5
 	spot.light_color = Color(0.85, 0.9, 1.0)
 	spot.shadow_enabled = true
+	spot.light_specular = 0.0    # lights the car without a mirror hotspot on the glossy turntable
 	add_child(spot)
 	var fill := OmniLight3D.new()
 	fill.position = front + VIEW_DIR.normalized() * 6.0 + Vector3(0, 3, 0)
 	fill.omni_range = 14.0
 	fill.light_energy = 2.0
 	fill.light_color = Color(0.7, 0.8, 1.0)
+	fill.light_specular = 0.2
 	add_child(fill)
 
 

@@ -13,6 +13,11 @@ var _wheel_rest_y: Array[float] = []
 var _paint_mat: StandardMaterial3D
 var _trim_mat: StandardMaterial3D
 var _under_light: OmniLight3D
+var _under_mi: MeshInstance3D            ## flat glow lying on the floor around the car
+var _under_mat: ShaderMaterial
+var _under_color := Color.WHITE
+var _under_fade := 1.0
+var _under_enabled := true
 var _flames: Array[MeshInstance3D] = []      ## outer / inner flame meshes (both exhausts)
 var _flame_mats: Array[ShaderMaterial] = []
 var _flame_len: Array[float] = []             ## length factor of each flame mesh
@@ -54,6 +59,7 @@ func apply_graphics() -> void:
 	var lights: bool = Graphics.get_value("car_lights")
 	for n in _fx_lights:
 		n.visible = lights
+	_under_enabled = lights
 	var parts: bool = Graphics.get_value("particles")
 	for p in _boost_particles + _drift_sparks:
 		p.visible = parts
@@ -67,6 +73,7 @@ func _ready() -> void:
 	car.landed.connect(_on_landed)
 	_build_body()
 	_build_contact_shadow()
+	_build_underglow()
 	_build_lights()
 	_build_boost_fx()
 	_build_trails()
@@ -83,6 +90,29 @@ func _ready() -> void:
 
 ## Soft dark patch under the car (all quality levels): grounds the car on
 ## the glass deck, where real shadows are faint or off. Fades out in the air.
+## The flat underglow: a quad on the floor (its position follows the contact
+## shadow's height) with the underglow shader.
+func _build_underglow() -> void:
+	_under_mat = ShaderMaterial.new()
+	_under_mat.shader = load("res://shaders/underglow.gdshader")
+	_under_mat.set_shader_parameter("half_size", Vector2(0.97, 2.0))
+	var q := PlaneMesh.new()
+	q.size = Vector2(5.6, 8.4)
+	q.material = _under_mat
+	_under_mi = MeshInstance3D.new()
+	_under_mi.mesh = q
+	_under_mi.position = Vector3(0, _ground_y + 0.07, 0.1)
+	_under_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_under_mi)
+	_set_under_color(car.body_color)
+
+
+func _set_under_color(c: Color) -> void:
+	_under_color = c
+	if _under_mat != null:
+		_under_mat.set_shader_parameter("glow_color", c.lightened(0.1))
+
+
 func _build_contact_shadow() -> void:
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
@@ -212,8 +242,8 @@ func set_paint_color(col: Color) -> void:
 	if _trim_mat != null:
 		_trim_mat.albedo_color = col.lightened(0.2)
 		_trim_mat.emission = col
-	if _under_light != null and _glow_color == null:
-		_under_light.light_color = col
+	if _glow_color == null:
+		_set_under_color(col)
 	for t in _treads:
 		t.color = col
 
@@ -232,11 +262,9 @@ func apply_style(style: Dictionary) -> void:
 		_rim_mat.metallic = 0.95 if rc.get_luminance() > 0.3 else 0.8
 		_rim_mat.roughness = 0.12 if rc.get_luminance() > 0.3 else 0.3
 	_glow_color = style["glow"]
-	if _under_light != null:
-		var off: bool = _glow_color != null and (_glow_color as Color).get_luminance() < 0.01
-		_under_light.light_color = car.body_color if _glow_color == null else _glow_color
-		_under_base = 0.0 if off else 2.2
-		_under_light.light_energy = _under_base
+	var off: bool = _glow_color != null and (_glow_color as Color).get_luminance() < 0.01
+	_under_base = 0.0 if off else 1.0
+	_set_under_color(car.body_color if _glow_color == null else _glow_color)
 	var fc: Color = style["flame"]
 	_flame_col = fc
 	for m in _flame_mats:
@@ -459,6 +487,7 @@ func _build_lights() -> void:
 	var under := OmniLight3D.new()
 	under.light_color = car.body_color
 	_under_light = under
+	under.light_volumetric_fog_energy = 0.0   # no light column in the fog
 	_fx_lights.append(under)
 	# Soft key light riding above the car so bodies aren't lost on the dark,
 	# glassy track (every car on High, just yours on Low).
@@ -472,7 +501,7 @@ func _build_lights() -> void:
 		key.shadow_enabled = false
 		add_child(key)
 		_fx_lights.append(key)
-	under.light_energy = 2.2
+	under.light_energy = 0.0   # the flat underglow (see _build_underglow) replaces this bulb
 	under.omni_range = 4.5
 	under.position = Vector3(0, _ground_y + 0.3, 0)
 	under.shadow_enabled = false
@@ -1002,8 +1031,15 @@ func _process(delta: float) -> void:
 	_exhaust_light.light_energy = _boost_glow * (1.2 + 0.6 * spd_k)
 	# The whole car warms up: underglow brightens and the paint picks up a
 	# faint flame-coloured sheen while boosting.
-	if _under_light != null and _under_base > 0.0:
-		_under_light.light_energy = _under_base + 2.0 * _boost_glow
+	if _under_mat != null:
+		# The glow only lies on the floor while the wheels touch it, and
+		# brightens with the boost.
+		_under_fade = move_toward(_under_fade, 1.0 if (car.wheels_on > 0 or car.freeze) else 0.0, delta * 5.0)
+		var vis := _under_base > 0.0 and _under_fade > 0.01 and _under_enabled
+		_under_mi.visible = vis
+		if vis:
+			_under_mat.set_shader_parameter("energy", _under_base * _under_fade * (1.0 + 0.7 * _boost_glow))
+			_under_mi.position.y = _shadow_mi.position.y + 0.025
 	if _paint_mat != null:
 		_paint_mat.emission_enabled = _boost_glow > 0.02
 		_paint_mat.emission = _flame_col
