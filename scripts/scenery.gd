@@ -191,12 +191,18 @@ func _build_chevron_boards() -> void:
 ## Glowing rings around the corkscrew's roll axis: the road twists through
 ## a tunnel of light.
 func _build_cork_tunnel() -> void:
-	var r0 := track.cork_range.x - 10
-	var r1 := track.cork_range.y + 10
-	if track.cork_range.x < 0:
-		return
 	var xforms := []
 	var custom := []
+	for cr in track.cork_ranges:
+		_cork_rings(cr, xforms, custom)
+	if xforms.is_empty():
+		return
+	_cork_ring_mesh(xforms, custom)
+
+
+func _cork_rings(cr: Vector2i, xforms: Array, custom: Array) -> void:
+	var r0 := cr.x - 10
+	var r1 := cr.y + 10
 	for i in range(r0, r1 + 1, RING_EVERY):
 		var f := track.fwd(i)
 		var axis_pt := track.point(i) + track.up_at(i) * Track.HEARTLINE
@@ -205,6 +211,9 @@ func _build_cork_tunnel() -> void:
 		xforms.append(Transform3D(Basis(x, f, z), axis_pt))
 		var t := float(i - r0) / float(r1 - r0)
 		custom.append(Color(t, 0.5 + 0.5 * sin(t * TAU), 0, 0))
+
+
+func _cork_ring_mesh(xforms: Array, custom: Array) -> void:
 	var tm := TorusMesh.new()
 	tm.inner_radius = 12.6
 	tm.outer_radius = 13.3
@@ -263,7 +272,9 @@ func _build_deck_ribs() -> void:
 		var u := track.up_at(i)
 		var pos := track.point(i) - u * (Track.SLAB_DEPTH + 0.03)
 		xforms.append(Transform3D(_scaled_basis(track.right(i), u, -track.fwd(i), Vector3(Track.WIDTH * 0.92, 0.06, 0.4)), pos))
-		var in_loop := track.loop_range.x >= 0 and i >= track.loop_range.x and i <= track.loop_range.y
+		var in_loop := false
+		for lr in track.loop_ranges:
+			in_loop = in_loop or (i >= lr.x and i <= lr.y)
 		cols.append(Color(1.0, 0.35, 0.85) if in_loop else Color(0.15, 0.8, 1.0))
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true

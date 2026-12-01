@@ -86,7 +86,8 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 - **Saving:** the profile, car choice, paints and race settings are saved locally in `user://profile.cfg`.
 
 ## Modes and extras
-- **Tracks:** **Skyline Circuit** (loop, ceiling run, twin tunnels, jump gap) and **Spiral Heights** (a climbing 360° spiral that passes over its own entry, a **trapdoor**, a big jump, a tunnel, rollercoaster hills and a banked hairpin). The trapdoor on the elevated straight opens every few seconds (its stripes flash red first). Fall through and you land on a **lower road** that runs underneath, past the jump, and climbs back to merge into the main track on the sweeper.
+- **Tracks:** **Skyline Circuit** (about 2 km: two vertical loops, a ramp jump, a climbing 360° helix, a trapdoor over a lower road, a second tunnel and a long ceiling run with about 90 m upside down) and **Spiral Heights** (a climbing 360° spiral that passes over its own entry, a **trapdoor**, a big jump, a tunnel, a ceiling run and a banked hairpin).
+- **Trapdoors** (both tracks): on the elevated straight after each spiral. They are open about half the time (stripes flash red first). Fall through and you land on a **lower road** that runs underneath and climbs back to merge into the main track.
 - **Race:** you against 2–3 AI. **AI difficulty** changes their engines, cornering, boost use and how hard they catch up.
 - **Time Trial:** solo against the clock. Your best lap per track is saved and replays as a see-through **ghost car**, and sector splits show how far ahead or behind the ghost you are.
 - **Championship:** four races that alternate the tracks, with points 10 · 6 · 3 · 1. Standings show after every race. In the final round the podium shows the championship top three, with a golden trophy if you win.

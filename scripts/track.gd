@@ -27,7 +27,7 @@ const BOOST_PAD_FRACTIONS := [0.03, 0.30, 0.47, 0.62, 0.9]
 
 ## Circuits. `layout` picks which one build() makes (Profile.track).
 const LAYOUT_NAMES := ["SKYLINE CIRCUIT", "SPIRAL HEIGHTS"]
-const LAYOUT_TAGS := ["Loop · ceiling run · twin tunnels", "Spiral climb · big jump · hills"]
+const LAYOUT_TAGS := ["2 km · two loops · helix · trapdoor · ceiling run", "Spiral · trapdoor · big jump · ceiling run"]
 static var layout := 0
 
 ## Per-layout features, set by the layout function:
@@ -39,7 +39,7 @@ var layout_id := 0
 ## Trapdoor (start, end XZ) dropping cars onto a lower road that runs under
 ## the main one and rises to merge back at lower_end_xz. Empty = none.
 var trap_xz: Array = []
-var lower_end_xz := Vector2.ZERO
+var lower_end_xz = Vector2.ZERO   ## Vector2 (XZ) or Vector3
 const LOWER_DROP := 11.0       ## m the lower road sits beneath the main road
 const LOWER_RAMP := 30         ## samples over which the lower road rises to merge
 const MERGE_HOLE := 1.6        ## m: main deck is left open where the lower road is closer than this
@@ -53,10 +53,12 @@ const TUNNEL_SEGMENTS := 40    ## around the circumference
 
 var _cp: Array[Vector3] = []
 var _roll: Array[float] = []
-var _loop_cp := Vector2i(-1, -1)    ## first/last control point of the loop
-var _cork_cp := Vector2i(-1, -1)    ## first/last control point of the corkscrew
-var loop_range := Vector2i(-1, -1)  ## sample indices of the loop (entry..exit)
-var cork_range := Vector2i(-1, -1)  ## sample indices of the corkscrew
+var _loop_cps: Array[Vector2i] = []  ## first/last control point of each vertical loop
+var _cork_cps: Array[Vector2i] = []  ## first/last control point of each roll section (ceiling runs)
+var loop_ranges: Array[Vector2i] = []
+var cork_ranges: Array[Vector2i] = []
+var loop_range := Vector2i(-1, -1)  ## sample indices of the first loop (entry..exit)
+var cork_range := Vector2i(-1, -1)  ## sample indices of the first roll section
 var loop_top := -1                  ## sample index at the top of the loop
 var tunnel_ranges: Array[Vector2i] = []  ## sample ranges of the tunnels (incl. blends)
 var cork_mid := -1                  ## sample index where the corkscrew is upside down
@@ -120,8 +122,8 @@ func _layout() -> void:
 	_cp.clear()
 	_roll.clear()
 	trap_xz = []
-	_loop_cp = Vector2i(-1, -1)
-	_cork_cp = Vector2i(-1, -1)
+	_loop_cps.clear()
+	_cork_cps.clear()
 	layout_id = clampi(layout, 0, LAYOUT_NAMES.size() - 1)
 	if layout_id == 1:
 		_layout_spiral()
@@ -163,14 +165,10 @@ func _layout_spiral() -> void:
 	_add(Vector3(100, 14.5, -289), 20.0)
 	_add(Vector3(148, 10.5, -262), 16.0)
 	_add(Vector3(176, 6.5, -220), 8.0)
-	# Tunnel straight, then rollercoaster hills.
+	# Tunnel straight, then a ceiling run (about 60 m upside down).
 	_add(Vector3(181, 3, -170))
 	_add(Vector3(181, 3, -110))
-	_add(Vector3(182, 4, -60))
-	_add(Vector3(182, 10, -25))
-	_add(Vector3(182, 3, 8))
-	_add(Vector3(182, 10, 40))
-	_add(Vector3(181, 3, 72))
+	_add_ceiling_run(Vector3(182, 4, -84), Vector3(180, 4, 92), 1)
 	# Banked hairpin back to the start straight.
 	_add(Vector3(174, 2, 118), 14.0)
 	_add(Vector3(148, 1.5, 158), 24.0)
@@ -179,49 +177,106 @@ func _layout_spiral() -> void:
 	_add(Vector3(16, 0.5, 104), 8.0)
 
 
+## Vertical loop starting at `entry` heading `f` (horizontal), drifting
+## LOOP_OFFSET toward `side` so the exit road clears the entry road.
+func _add_loop(entry: Vector3, f: Vector3, side: Vector3, radius := LOOP_RADIUS) -> void:
+	var first := _cp.size()
+	for k in 13:
+		var th := TAU * k / 12.0
+		_add(entry + side * (LOOP_OFFSET * th / TAU) + Vector3.UP * (radius - radius * cos(th)) + f * (radius * sin(th)))
+	_loop_cps.append(Vector2i(first, _cp.size() - 1))
+
+
+## Helix: a full 360-degree turn of `radius` round `centre`, climbing `climb`
+## metres, starting at angle `a0` (radians, 0 = -Z of the centre) and
+## turning `turn` = +1 (clockwise from above = right turn) or -1. Banked by
+## `bank` degrees into the turn. Exits above its own entry.
+func _add_helix(centre: Vector2, radius: float, y0: float, climb: float, a0: float, turn: float, bank: float, steps := 16) -> void:
+	for k in range(0, steps + 1):
+		var a := a0 + turn * TAU * k / steps
+		var h := y0 + climb * smoothstep(0.0, 1.0, float(k) / steps)
+		var roll := bank * turn if k > 0 and k < steps else bank * turn * 0.4
+		_add(Vector3(centre.x + radius * sin(a), h, centre.y - radius * cos(a)), roll)
+
+
+## Ceiling run along `from` → `to` (straight): the road rolls to inverted,
+## holds upside down for the middle part, then rolls on to 360 degrees.
+## `hold` control points stay at 180.
+func _add_ceiling_run(from: Vector3, to: Vector3, hold: int) -> void:
+	# Eased in and out: the roll speeds up and slows down gradually (an
+	# abrupt start or stop of the rotation throws cars off the road).
+	var rolls := [0.0, 40.0, 130.0, 175.0]
+	for k in hold:
+		rolls.append(180.0)
+	rolls += [185.0, 230.0, 320.0, 360.0]
+	var first := _cp.size()
+	for k in rolls.size():
+		var t := float(k) / (rolls.size() - 1)
+		var p := from.lerp(to, t) + Vector3.UP * sin(t * PI) * 1.5
+		_add(p, rolls[k])
+	_cork_cps.append(Vector2i(first, _cp.size() - 1))
+
+
+## Skyline Circuit (~2 km): start tunnel into a vertical loop, banked
+## sweeper, ramp jump, a climbing helix, an elevated straight with a
+## trapdoor over a lower road, a descent into a second loop, a banked turn
+## and a long ceiling run back to the start.
 func _layout_skyline() -> void:
-	gap_xz = [Vector2(176, -42), Vector2(176, -16)]
-	tunnels = [[Vector2(0, -10), Vector2(0, -94)], [Vector2(176, 6), Vector2(171, 76)]]
-	# Start straight.
+	gap_xz = [Vector2(156, -263), Vector2(184, -265)]
+	tunnels = [[Vector2(0, -10), Vector2(0, -94)], [Vector2(366, 66), Vector2(362, 128)]]
+	trap_xz = [Vector3(268, 24.5, -266), Vector3(320, 25, -266)]
+	lower_end_xz = Vector3(392, 7, -60)
+	# Start straight (through the first tunnel).
 	_add(Vector3(0, 0, 40))
 	_add(Vector3(0, 0, 0))
 	_add(Vector3(0, 0, -50))
-	# Vertical loop: a helix turn that climbs 2R and drifts LOOP_OFFSET sideways.
-	_loop_cp.x = _cp.size()
-	for k in 13:
-		var th := TAU * k / 12.0
-		_add(Vector3(LOOP_OFFSET * th / TAU, LOOP_RADIUS - LOOP_RADIUS * cos(th), LOOP_CENTER_Z - LOOP_RADIUS * sin(th)))
-	_loop_cp.y = _cp.size() - 1
-	# Exit straight, then a long banked right-hander.
+	# Loop 1.
+	_add_loop(Vector3(0, 0, -100), Vector3(0, 0, -1), Vector3(1, 0, 0))
+	# Banked right sweeper onto the south straight.
 	_add(Vector3(LOOP_OFFSET, 0, -150))
 	_add(Vector3(LOOP_OFFSET + 8, 0, -196), 8.0)
-	_add(Vector3(68, 0, -236), 22.0)
-	_add(Vector3(120, 0, -248), 24.0)
-	_add(Vector3(162, 1, -214), 18.0)
-	# Ramp straight with the jump gap (apex point sits inside the gap).
-	_add(Vector3(176, 3, -150))
-	_add(Vector3(176, 6.5, -80))
-	_add(Vector3(176, 10, -42))
-	_add(Vector3(176, 12.5, -29))
-	_add(Vector3(176, 8.5, -16))
-	_add(Vector3(176, 4, 20))
-	# Banked right onto the back straight.
-	_add(Vector3(170, 1, 80), 16.0)
-	_add(Vector3(150, 2, 120), 20.0)
-	# Ceiling run: the road rolls upside down, stays (nearly) inverted for ~30 m
-	# (cars stick to the ceiling and keep driving), then rolls on round
-	# to complete 360 degrees.
-	_cork_cp.x = _cp.size()
-	_add(Vector3(134, 4, 136), 0.0)
-	_add(Vector3(114, 5, 137), 90.0)
-	_add(Vector3(94, 6, 137), 170.0)
-	_add(Vector3(74, 6, 137), 190.0)
-	_add(Vector3(54, 5, 137), 270.0)
-	_add(Vector3(34, 4, 136), 360.0)
-	_cork_cp.y = _cp.size() - 1
-	_add(Vector3(16, 3, 133))           # settle straight after the corkscrew
-	_add(Vector3(4, 2, 112), 20.0)
-	_add(Vector3(0, 0.5, 82), 10.0)
+	_add(Vector3(68, 0, -236), 20.0)
+	_add(Vector3(108, 1, -255), 12.0)
+	# Ramp and jump gap (apex inside the gap), then a long run-out so
+	# landing cars can settle before the helix.
+	_add(Vector3(128, 2.5, -261))
+	_add(Vector3(144, 6, -263))
+	_add(Vector3(156, 8.5, -264))
+	_add(Vector3(170, 10.5, -265))
+	_add(Vector3(184, 7.5, -265))
+	_add(Vector3(205, 3, -266))
+	_add(Vector3(230, 1, -266))
+	# Helix: one full right-hand turn climbing 24 m, exits over its entry.
+	_add_helix(Vector2(252, -226), 40.0, 0.5, 24.0, 0.0, 1.0, 12.0)
+	# Elevated straight with the trapdoor.
+	_add(Vector3(285, 24.6, -266))
+	_add(Vector3(320, 25, -266))
+	# Banked right, descending north along the east side (the lower road
+	# runs underneath and merges back here).
+	_add(Vector3(352, 24, -258), 10.0)
+	_add(Vector3(380, 22, -232), 18.0)
+	_add(Vector3(392, 19, -195), 10.0)
+	_add(Vector3(394, 15, -150))
+	_add(Vector3(394, 10, -100))
+	_add(Vector3(394, 5, -55))
+	_add(Vector3(393, 1.5, -15))
+	# Loop 2 heading north, drifting west.
+	_add_loop(Vector3(392, 0, 20), Vector3(0, 0, 1), Vector3(-1, 0, 0))
+	# North straight through the second tunnel.
+	_add(Vector3(366, 0, 66))
+	_add(Vector3(364, 0, 96))
+	_add(Vector3(362, 0, 128))
+	# Banked left turn onto the north side, heading west.
+	_add(Vector3(350, 1, 162), -14.0)
+	_add(Vector3(318, 2, 186), -20.0)
+	_add(Vector3(272, 3, 196), -8.0)
+	# Long ceiling run: about 90 m upside down.
+	_add_ceiling_run(Vector3(250, 4, 198), Vector3(66, 4, 194), 3)
+	# Swing left, back down to the start straight.
+	_add(Vector3(40, 3, 186), -10.0)
+	_add(Vector3(14, 2, 160), -18.0)
+	_add(Vector3(3, 1, 118), -8.0)
+	_add(Vector3(0, 0.5, 80))
 
 
 func _sample_spline() -> void:
@@ -307,10 +362,25 @@ func _build_frames(param: PackedFloat32Array) -> void:
 		rights[i] = r
 		ups[i] = r.cross(f).normalized()
 
-	loop_range = _range_for_cps(param, Vector2i(_loop_cp.x, _loop_cp.y))
-	cork_range = _range_for_cps(param, Vector2i(_cork_cp.x, _cork_cp.y))
-	var a := loop_range.x
-	var b := loop_range.y
+	loop_ranges.clear()
+	cork_ranges.clear()
+	for c in _loop_cps:
+		loop_ranges.append(_range_for_cps(param, c))
+	for c in _cork_cps:
+		cork_ranges.append(_range_for_cps(param, c))
+	loop_range = loop_ranges[0] if not loop_ranges.is_empty() else Vector2i(-1, -1)
+	cork_range = cork_ranges[0] if not cork_ranges.is_empty() else Vector2i(-1, -1)
+	for lr in loop_ranges:
+		_transport_loop(lr)
+	_apply_roll(param)
+
+
+## Loop frames: parallel-transport the up vector through the loop (it turns
+## over the top), with the leftover twist spread evenly. Records loop_top
+## for the first loop.
+func _transport_loop(lr: Vector2i) -> void:
+	var a := lr.x
+	var b := lr.y
 	if a >= 0 and b > a:
 		var pt := ups.duplicate()
 		for i in range(a + 1, b + 1):
@@ -326,12 +396,15 @@ func _build_frames(param: PackedFloat32Array) -> void:
 			var u: Vector3 = pt[i].rotated(fwds[i], twist * float(i - a) / float(b - a))
 			ups[i] = u
 			rights[i] = fwds[i].cross(u).normalized()
-		var highest := -INF
-		for i in range(a, b + 1):
-			if points[i].y > highest:
-				highest = points[i].y
-				loop_top = i
+		if lr == loop_range:
+			var highest := -INF
+			for i in range(a, b + 1):
+				if points[i].y > highest:
+					highest = points[i].y
+					loop_top = i
 
+
+func _apply_roll(param: PackedFloat32Array) -> void:
 	# Roll from control points (smoothstep between them, shortest way round).
 	var n := _cp.size()
 	for i in count:
@@ -371,8 +444,17 @@ func _build_frames(param: PackedFloat32Array) -> void:
 ## True within `margin` samples of the loop or the corkscrew.
 func near_feature(i: int, margin: int) -> bool:
 	i = posmod(i, count)
-	for r in [loop_range, cork_range] + tunnel_ranges:
+	for r in loop_ranges + cork_ranges + tunnel_ranges:
 		if r.x >= 0 and i >= r.x - margin and i <= r.y + margin:
+			return true
+	return false
+
+
+## True within `margin` samples of a roll section (ceiling run).
+func near_roll(i: int, margin: int) -> bool:
+	i = posmod(i, count)
+	for r in cork_ranges:
+		if i >= r.x - margin and i <= r.y + margin:
 			return true
 	return false
 
@@ -397,21 +479,21 @@ func is_upright(i: int) -> bool:
 
 
 func _find_gap() -> void:
-	gap_start = _nearest_xz(gap_xz[0])
-	gap_end = _nearest_xz(gap_xz[1])
+	gap_start = _feature_index(gap_xz[0])
+	gap_end = _feature_index(gap_xz[1])
 	tunnel_ranges.clear()
 	for t in tunnels:
-		var a := _nearest_xz(t[0])
-		var b := _nearest_xz(t[1])
+		var a := _feature_index(t[0])
+		var b := _feature_index(t[1])
 		tunnel_ranges.append(Vector2i(mini(a, b), maxi(a, b)))
 	trapdoor = Vector2i(-1, -1)
 	lower_range = Vector2i(-1, -1)
 	_drop.clear()
 	if not trap_xz.is_empty():
-		var ta := _nearest_xz(trap_xz[0])
-		var tb := _nearest_xz(trap_xz[1])
+		var ta := _feature_index(trap_xz[0])
+		var tb := _feature_index(trap_xz[1])
 		trapdoor = Vector2i(mini(ta, tb), maxi(ta, tb))
-		lower_range = Vector2i(trapdoor.x - 4, _nearest_xz(lower_end_xz))
+		lower_range = Vector2i(trapdoor.x - 4, _feature_index(lower_end_xz))
 		var ramp0 := lower_range.y - LOWER_RAMP
 		for i in range(lower_range.x, lower_range.y + 1):
 			var t := clampf(float(i - ramp0) / LOWER_RAMP, 0.0, 1.0)
@@ -491,6 +573,21 @@ static func tunnel_profile(phi: float, w: float) -> Vector2:
 		flat = Vector2(half * signf(phi), (absf(phi) - PI * 0.5) / (PI * 0.5) * WALL_HEIGHT)
 	var circle := Vector2(TUNNEL_RADIUS * sin(phi), TUNNEL_RADIUS * (1.0 - cos(phi)))
 	return flat.lerp(circle, w)
+
+
+## Sample nearest a feature position: Vector2 = XZ only, Vector3 = full 3D
+## (use it where roads are stacked, e.g. over a helix).
+func _feature_index(p) -> int:
+	if p is Vector3:
+		var best := INF
+		var idx := 0
+		for i in count:
+			var d := points[i].distance_squared_to(p)
+			if d < best:
+				best = d
+				idx = i
+		return idx
+	return _nearest_xz(p)
 
 
 func _nearest_xz(p: Vector2) -> int:

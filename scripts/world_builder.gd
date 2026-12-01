@@ -7,6 +7,7 @@ extends Node3D
 
 const CENTER := Vector3(85, 0, -50)
 const FLOOR_Y := -40.0
+const CITY_INNER := 400.0   ## m from CENTER where the skyline starts (circuits stay inside)
 const ACCENTS := [Color(0.1, 0.85, 1.0), Color(1.0, 0.3, 0.75), Color(1.0, 0.65, 0.15), Color(0.5, 0.35, 1.0)]
 
 var env: Environment
@@ -155,8 +156,8 @@ func _build_city() -> void:
 	towers.clear()
 	for i in 220:
 		var ang := rng.randf() * TAU
-		var r := rng.randf_range(280.0, 1300.0)
-		var far := clampf((r - 280.0) / 1000.0, 0.0, 1.0)
+		var r := rng.randf_range(CITY_INNER, 1400.0)
+		var far := clampf((r - CITY_INNER) / 1000.0, 0.0, 1.0)
 		var h := rng.randf_range(30.0, 120.0) + far * rng.randf_range(40.0, 260.0)
 		var w := rng.randf_range(16.0, 42.0)
 		var d := w * rng.randf_range(0.7, 1.4)

@@ -944,6 +944,7 @@ func _update_progress(car: Car) -> void:
 		car.safe_index = idx
 
 
+
 	var out_of_bounds := car.global_position.y < -14.0
 	var ai_stuck: bool = car.controller is AIController and car.controller.needs_respawn
 	if out_of_bounds or ai_stuck or car.reset_requested:

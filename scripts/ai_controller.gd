@@ -15,6 +15,8 @@ var stuck_timer := 0.0
 ## Speed to take the jump at: enough to clear the gap on both circuits,
 ## not so much that the fastest cars overshoot the landing.
 const RAMP_SPEED := 50.0
+## Speed to drive the roll sections (ceiling runs) at.
+const ROLL_SPEED := 42.0
 var needs_respawn := false
 var _wander := 0.0
 
@@ -59,7 +61,12 @@ func update(car: Car, dt: float) -> void:
 	var top := car.max_speed * skill * pace_mult
 	var corner_speed := lerpf(top, 17.0 * corner_bonus, clampf(bend / 1.4, 0.0, 1.0))
 
-	if near_ramp or in_feature:
+	var rolling := track.near_roll(idx, 25)
+	if rolling and fwd_speed > ROLL_SPEED + 3.0:
+		car.in_throttle = -0.5
+	elif rolling and fwd_speed > ROLL_SPEED:
+		car.in_throttle = 0.0
+	elif near_ramp or in_feature:
 		car.in_throttle = 1.0
 	elif fwd_speed > corner_speed + 4.0:
 		car.in_throttle = -0.6
@@ -75,7 +82,7 @@ func update(car: Car, dt: float) -> void:
 		want_boost = car.boost > 0.0
 	elif bend < 0.12 and aligned and car.boost > boost_reserve * skill and fwd_speed > 18.0 and fwd_speed < top + 10.0:
 		want_boost = true
-	car.in_boost = want_boost
+	car.in_boost = want_boost and not rolling
 
 	# Air: level the car to world up; double jump if sinking short of the landing.
 	car.in_pitch = 0.0

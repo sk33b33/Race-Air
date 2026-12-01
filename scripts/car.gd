@@ -23,6 +23,7 @@ signal respawned                ## teleported back onto the track
 @export var spring_strength := 15000.0
 @export var spring_damping := 2600.0
 @export var downforce := 6.0            ## m/s^2 pushed into the ground when grounded
+@export var inverted_downforce := 8.0   ## extra m/s^2 while the road is tilted past vertical (ceiling runs)
 @export var stick_time := 0.3           ## s that surface gravity persists after losing contact
 @export var align_rate := 22.0          ## rad/s per rad: how hard the chassis aligns to the road normal
 # --- Driving ----------------------------------------------------------------
@@ -298,7 +299,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if fwd_speed > max_speed and not (in_boost and boost > 0.0):
 			a = minf(a, -(fwd_speed - max_speed) * 0.8)
 		v += fwd_g * a * dt * gfrac
-		v -= ground_n * downforce * dt
+		var inverted := clampf(-ground_n.y + 0.2, 0.0, 1.2)   # 0 upright .. 1.2 upside down
+		v -= ground_n * (downforce + inverted_downforce * inverted) * dt
 
 		# Steering: drive yaw rate toward a speed-dependent target.
 		var steer := 0.0 if locked else in_steer

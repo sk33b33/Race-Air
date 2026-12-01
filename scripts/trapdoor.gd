@@ -5,10 +5,10 @@ extends Node3D
 ## the lower road beneath. The doors are AnimatableBody3Ds on the track
 ## collision layer, so cars drive over them while closed.
 
-@export var closed_time := 5.0
-@export var warn_time := 1.2
+@export var closed_time := 3.0
+@export var warn_time := 1.0
 @export var swing_time := 0.5
-@export var open_time := 2.6
+@export var open_time := 4.0
 @export var open_angle := 85.0      ## degrees the doors swing down
 
 static var force_open := false      ## tests: hold the doors open
@@ -17,6 +17,9 @@ var _t := 0.0
 var _doors: Array = []              ## [AnimatableBody3D, hinge Transform3D, side]
 var _mat: ShaderMaterial
 var _angle := 0.0
+var _solid := true
+var _probe: BoxShape3D
+var _probe_xf: Transform3D
 
 
 func setup(track: Track) -> void:
@@ -57,6 +60,11 @@ func setup(track: Track) -> void:
 		body.add_child(mi)
 		add_child(body)
 		var hinge := Transform3D(basis, centre + r * side * half)
+		if _probe == null:
+			# Slab covering both closed doors plus a little margin.
+			_probe = BoxShape3D.new()
+			_probe.size = Vector3(Track.WIDTH + 1.0, 2.2, length + 2.0)
+			_probe_xf = Transform3D(basis, centre - u * 0.6)
 		body.global_transform = hinge
 		_doors.append([body, hinge, side])
 
@@ -79,6 +87,14 @@ func _state(t: float) -> Vector2:
 	return Vector2(1.0 - smoothstep(0.0, 1.0, c / swing_time), 0.2)
 
 
+func _car_in_doorway() -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _probe
+	q.transform = _probe_xf
+	q.collision_mask = 2          # cars
+	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
 func is_open() -> bool:
 	return _angle > 20.0
 
@@ -88,7 +104,14 @@ func _physics_process(delta: float) -> void:
 	var st := Vector2(1, 0) if force_open else _state(_t)
 	_angle = st.x * open_angle
 	_mat.set_shader_parameter("warn", st.y)
+	# Once the doors start to move they stop being solid, so cars simply drop
+	# through instead of being flung sideways by the swinging panels.
+	# When closing, they only become solid again once no car is inside the
+	# door slab (a door appearing inside a falling car would launch it).
+	var solid := st.x < 0.01 and (_solid or not _car_in_doorway())
+	_solid = solid
 	for d in _doors:
+		(d[0] as AnimatableBody3D).collision_layer = Track.LAYER_TRACK if solid else 0
 		var hinge: Transform3D = d[1]
 		var side: float = d[2]
 		# Rotate about the road direction so the inner edge swings down.
