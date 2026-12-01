@@ -12,7 +12,7 @@ const LIST := [
 	{"id": "big_air", "name": "BIG AIR", "desc": "Stay airborne for 3 seconds", "reward": "Sunset paint"},
 	{"id": "no_boost_win", "name": "PURE DRIVER", "desc": "Win a race without boosting", "reward": "Pearl paint"},
 	{"id": "hard_win", "name": "GIANT SLAYER", "desc": "Win a race on Hard", "reward": "Gold Leaf paint"},
-	{"id": "both_tracks", "name": "TIME LORD", "desc": "Set a best lap on both tracks", "reward": ""},
+	{"id": "both_tracks", "name": "TIME LORD", "desc": "Set a best lap on every track", "reward": ""},
 	{"id": "champion", "name": "CHAMPION", "desc": "Win a championship", "reward": "Gold boost flame"},
 	{"id": "demolition", "name": "WRECKING BALL", "desc": "Demolish a rival at supersonic speed", "reward": ""},
 ]

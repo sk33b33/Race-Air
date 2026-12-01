@@ -26,8 +26,8 @@ const ROAD_STRIPS := 6        ## road split across its width so twisted sections
 const BOOST_PAD_FRACTIONS := [0.03, 0.30, 0.47, 0.62, 0.9]
 
 ## Circuits. `layout` picks which one build() makes (Profile.track).
-const LAYOUT_NAMES := ["SKYLINE CIRCUIT", "SPIRAL HEIGHTS"]
-const LAYOUT_TAGS := ["2 km · two loops · helix · trapdoor · ceiling run", "Spiral · trapdoor · big jump · ceiling run"]
+const LAYOUT_NAMES := ["SKYLINE CIRCUIT", "SPIRAL HEIGHTS", "CROSSOVER"]
+const LAYOUT_TAGS := ["2 km · two loops · helix · trapdoor · ceiling run", "Spiral · trapdoor · big jump · ceiling run", "Figure eight · bridge crossing · 2 loops · jump · trapdoor · ceiling run"]
 static var layout := 0
 
 ## Per-layout features, set by the layout function:
@@ -36,6 +36,7 @@ static var layout := 0
 var gap_xz: Array = []
 var tunnels: Array = []
 var layout_id := 0
+var start_xz := Vector2.ZERO    ## the start line is the sample nearest this point
 ## Trapdoor (start, end XZ) dropping cars onto a lower road that runs under
 ## the main one and rises to merge back at lower_end_xz. Empty = none.
 var trap_xz: Array = []
@@ -147,13 +148,170 @@ func _layout() -> void:
 	_cp.clear()
 	_roll.clear()
 	trap_xz = []
+	start_xz = Vector2.ZERO
 	_loop_cps.clear()
 	_cork_cps.clear()
 	layout_id = clampi(layout, 0, LAYOUT_NAMES.size() - 1)
-	if layout_id == 1:
+	if layout_id == 2:
+		_layout_crossover()
+	elif layout_id == 1:
 		_layout_spiral()
 	else:
 		_layout_skyline()
+
+
+# ----------------------------------------------------------- turtle layouts --
+# Layouts built from straights and arcs: a "turtle" with a position and a
+# horizontal heading adds control points as it moves. Heights are given as
+# the height at the END of each piece (linear, or eased when asked). Marks
+# remember positions (jump, trapdoor...) by name for the layout's features.
+
+var _tp := Vector3.ZERO           ## turtle position
+var _th := Vector3.RIGHT          ## turtle heading (horizontal, unit)
+var _marks := {}
+
+
+func _t_begin(p: Vector3, heading: Vector3) -> void:
+	_tp = p
+	_th = heading.normalized()
+	_marks = {}
+	_add(p)
+
+
+## Unit vector to the turtle's right.
+func _t_right() -> Vector3:
+	return _th.cross(Vector3.UP).normalized()
+
+
+func _t_mark(name: String) -> void:
+	_marks[name] = _tp
+
+
+## Straight of `length` m, ending at height `y_end` (INF = keep height).
+func _t_straight(length: float, y_end := INF, ease := false, add_last := true) -> void:
+	var start := _tp
+	var y0 := _tp.y
+	var y1 := y0 if y_end == INF else y_end
+	var n := maxi(1, roundi(length / 20.0))
+	for k in range(1, n + 1):
+		var t := float(k) / n
+		var p := start + _th * (length * t)
+		p.y = lerpf(y0, y1, smoothstep(0.0, 1.0, t) if ease else t)
+		if k < n or add_last:
+			_add(p)
+	_tp = start + _th * length
+	_tp.y = y1
+
+
+## Arc turning `degrees` (+ = right, - = left) with `radius`, banked into the
+## turn, ending at height `y_end`.
+func _t_arc(radius: float, degrees: float, y_end := INF, bank := 0.0, add_last := true) -> void:
+	var y0 := _tp.y
+	var y1 := y0 if y_end == INF else y_end
+	var sgn := signf(degrees)
+	var centre := _tp + _t_right() * radius * sgn
+	var r0 := _tp - centre
+	var n := maxi(2, ceili(absf(degrees) / 22.5))
+	for k in range(1, n + 1):
+		var t := float(k) / n
+		var p := centre + r0.rotated(Vector3.UP, -deg_to_rad(degrees) * t)
+		p.y = lerpf(y0, y1, t)
+		if k < n or add_last:
+			_add(p, bank * sgn * (0.35 if k == n else 1.0))
+	_th = _th.rotated(Vector3.UP, -deg_to_rad(degrees))
+	_tp = centre + r0.rotated(Vector3.UP, -deg_to_rad(degrees))
+	_tp.y = y1
+
+
+## Vertical loop drifting `side` (+1 right, -1 left) by LOOP_OFFSET.
+func _t_loop(side: float, radius := LOOP_RADIUS) -> void:
+	var sd := _t_right() * side
+	var first := _cp.size() - 1
+	var start := _tp
+	for k in range(1, 13):
+		var th := TAU * k / 12.0
+		_add(start + sd * (LOOP_OFFSET * th / TAU) + Vector3.UP * (radius - radius * cos(th)) + _th * (radius * sin(th)))
+	_loop_cps.append(Vector2i(first, _cp.size() - 1))
+	_tp = start + sd * LOOP_OFFSET
+
+
+## Points at given forward offsets from here: [[forward, y, optional mark]].
+func _t_profile(pairs: Array) -> void:
+	var start := _tp
+	for pr in pairs:
+		var p := start + _th * float(pr[0])
+		p.y = float(pr[1])
+		_add(p)
+		if pr.size() > 2:
+			_marks[pr[2]] = p
+		_tp = p
+
+
+## Ceiling run of `length` m: rolls to inverted, holds `hold` points at 180
+## degrees, then rolls on to 360 (eased in and out).
+func _t_ceiling(length: float, hold: int) -> void:
+	var rolls: Array = [0.0, 40.0, 130.0, 175.0]
+	for k in hold:
+		rolls.append(180.0)
+	rolls += [185.0, 230.0, 320.0, 360.0]
+	var first := _cp.size() - 1
+	var start := _tp
+	for k in range(1, rolls.size()):
+		var t := float(k) / (rolls.size() - 1)
+		_add(start + _th * (length * t) + Vector3.UP * sin(t * PI) * 1.5, rolls[k])
+	_cork_cps.append(Vector2i(first, _cp.size() - 1))
+	_tp = start + _th * length
+
+
+## Crossover (~2 km): a figure eight whose two halves cross at C, one road
+## over the other on a bridge. From the jump: under the bridge, a loop, a
+## right-hand lobe with a trapdoor over a lower road, back up onto the
+## bridge, a loop, a left-hand lobe with a long ceiling run, and home.
+func _layout_crossover() -> void:
+	var cx := 195.0                   # the crossing C
+	var cz := -40.0
+	var rn := 80.0                    # radius of the left-hand (north) lobe
+	var re := 80.0                    # radius of the right-hand (east) lobe
+	var lw := 200.0                   # the north lobe's west straight (ceiling run)
+	var ls := 80.0                    # the east lobe's south straight (trapdoor)
+	start_xz = Vector2(105, cz)
+	tunnels = []
+	_t_begin(Vector3(cx - LOOP_OFFSET - rn - lw, 0.0, cz), Vector3.RIGHT)
+	# Ramp jump, then on to the crossing (under the bridge).
+	_t_straight(80.0)
+	_t_profile([[16, 2.5], [32, 6.0], [44, 8.5, "gap_a"], [58, 10.5], [72, 7.5, "gap_b"], [93, 3.0], [118, 1.0]])
+	_t_straight(cx - _tp.x, 0.0)
+	# East lobe: flat past the crossing, a loop, a right-hand turn.
+	_t_straight(45.0)
+	_t_loop(1.0)
+	_t_straight(re - 45.0)
+	_t_arc(re, 90.0, 3.0, 12.0)
+	# South straight with the trapdoor.
+	_t_straight(14.0)
+	_t_mark("trap_a")
+	_t_straight(52.0)
+	_t_mark("trap_b")
+	_t_straight(ls - 66.0)
+	_t_arc(re, 90.0, 1.5, 12.0)
+	_t_mark("lower_end")
+	_t_arc(re, 90.0, 0.0, 12.0)
+	# Back north: climb onto the bridge over the crossing.
+	var back := _tp.z - cz
+	_t_straight(40.0)
+	_t_straight(back - 40.0, 13.0, true)
+	# North lobe: a loop on the bridge level, a left-hand turn, and a long
+	# ceiling run, then a big left-hand bend home.
+	_t_straight(45.0)
+	_t_loop(-1.0)
+	_t_straight(rn - 45.0)
+	_t_arc(rn, -90.0, 11.0, 12.0)
+	_t_straight(14.0, 10.4)
+	_t_ceiling(lw - 28.0, 4)
+	_t_straight(14.0, 8.0)
+	_t_arc(rn, -180.0, 0.0, 12.0, false)
+	gap_xz = [_marks["gap_a"], _marks["gap_b"]]
+	trap_xz = [_marks["trap_a"], _marks["trap_b"]]
+	lower_end_xz = _marks["lower_end"]
 
 
 ## Spiral Heights: a climbing 360-degree spiral (the road passes over its own
@@ -342,11 +500,11 @@ func _sample_spline() -> void:
 		raw.remove_at(raw.size() - 1)
 		raw_param.remove_at(raw_param.size() - 1)
 	length_m = total
-	# Rotate so index 0 is the start line (closest to the origin).
+	# Rotate so index 0 is the start line (closest to start_xz).
 	var start := 0
 	var best := INF
 	for i in raw.size():
-		var dd := raw[i].length()
+		var dd := Vector2(raw[i].x, raw[i].z).distance_to(start_xz)
 		if dd < best:
 			best = dd
 			start = i
@@ -473,6 +631,12 @@ func near_feature(i: int, margin: int) -> bool:
 		if r.x >= 0 and i >= r.x - margin and i <= r.y + margin:
 			return true
 	return false
+
+
+## True within `margin` samples of the trapdoor (or its open merge hole).
+func near_trapdoor(i: int, margin: int) -> bool:
+	i = posmod(i, count)
+	return (trapdoor.x >= 0 and i >= trapdoor.x - margin and i <= trapdoor.y + margin) or is_hole(i)
 
 
 ## True within `margin` samples of a roll section (ceiling run).
@@ -901,7 +1065,7 @@ func _build_boost_pads() -> void:
 	var shader := load("res://shaders/boost_pad.gdshader")
 	for f in BOOST_PAD_FRACTIONS:
 		var i := int(f * count)
-		while near_feature(i, 12) or is_gap(i):
+		while near_feature(i, 12) or is_gap(i) or near_trapdoor(i, 10):
 			i = wrapi_idx(i + 5)
 		for lateral in [-4.5, 4.5]:
 			var mi := MeshInstance3D.new()

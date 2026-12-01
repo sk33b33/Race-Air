@@ -1015,6 +1015,8 @@ func _demolitions(dt: float) -> void:
 
 func _wreck(c: Car, by: Car) -> void:
 	demos += 1
+	if _autotest:
+		print("[demo] %s wrecked by %s at idx=%d speed=%.0f km/h" % [c.display_name, by.display_name, c.track_index, by.speed_kmh()])
 	var boom := Explosion.new()
 	add_child(boom)
 	boom.global_position = c.global_position
@@ -1054,7 +1056,7 @@ func _unwreck(c: Car) -> void:
 
 func respawn_car(car: Car, start_speed := 24.0) -> void:
 	if _autotest:
-		print("[respawn] %s at idx=%d pos=%s y=%.1f" % [car.display_name, car.track_index, str(car.global_position.snapped(Vector3.ONE)), car.global_position.y])
+		print("[respawn] %s at idx=%d pos=%s y=%.1f v=%.1f wheels=%d up=%s contacts=%d fwd=%s roadfwd=%s" % [car.display_name, car.track_index, str(car.global_position.snapped(Vector3.ONE)), car.global_position.y, car.linear_velocity.length(), car.wheels_on, str(car.global_transform.basis.y.snapped(Vector3.ONE*0.1)), car.get_contact_count(), str((-car.global_transform.basis.z).snapped(Vector3.ONE*0.1)), str(track.fwd(car.track_index).snapped(Vector3.ONE*0.1))])
 	var i := car.safe_index
 	if track.distance_to_gap(i) < 90.0 or track.is_gap(i):
 		i = track.wrapi_idx(track.gap_start - 60)  # give a run-up for the jump
@@ -1226,6 +1228,7 @@ func _run_tests(dt: float) -> void:
 			return
 		if state == State.DONE or _test_time > 300.0:
 			print("[autotest] RESULT finished_all=%s" % str(state == State.DONE))
+			print("[autotest] demolitions: %d" % demos)
 			print("[autotest] sounds played: ", sound.play_counts, "  music: ", sound._music_current)
 			for c in _sorted_cars():
 				print("[autotest]   %d. %s time=%s respawns=%d jumps=%d double=%d" % [c.place, c.display_name, Hud.format_time(c.finish_time), c.respawns, c.jumps_done, c.double_jumps_done])

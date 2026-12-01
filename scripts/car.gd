@@ -24,6 +24,8 @@ signal respawned                ## teleported back onto the track
 @export var spring_damping := 2600.0
 @export var downforce := 6.0            ## m/s^2 pushed into the ground when grounded
 @export var inverted_downforce := 8.0   ## extra m/s^2 while the road is tilted past vertical (ceiling runs)
+@export var beach_time := 0.35          ## s resting on the chassis (no wheel contact) before a pop
+@export var beach_pop := 4.5            ## m/s upward pop that frees a beached car
 @export var stick_time := 0.3           ## s that surface gravity persists after losing contact
 @export var align_rate := 22.0          ## rad/s per rad: how hard the chassis aligns to the road normal
 # --- Driving ----------------------------------------------------------------
@@ -88,6 +90,7 @@ var air_jump_available := false
 var jump_cooldown := 0.0
 var air_time := 0.0
 var turtle_timer := 0.0
+var _beach_timer := 0.0
 var jumps_done := 0          ## stats, used by tests
 var visual_velocity := Vector3.INF  ## replays: velocity for visuals while the body is frozen
 var double_jumps_done := 0
@@ -400,6 +403,17 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 				_since_ground = stick_time  # a double jump always breaks free of the road
 				double_jumps_done += 1
 				jumped.emit(true)
+
+	# --- Beached recovery: after a hard landing the chassis can end up resting
+	# on the road with the wheel rays starting below its surface (no wheel
+	# contact, so no drive). A small pop lets the suspension work again.
+	if wheels_on == 0 and up.dot(Vector3.UP) > -0.3 and state.get_contact_count() > 0 and v.length() < 3.0 and not locked:
+		_beach_timer += dt
+		if _beach_timer > beach_time:
+			_beach_timer = 0.0
+			v += up * beach_pop
+	else:
+		_beach_timer = 0.0
 
 	# --- Turtle recovery (stuck on roof/side) ---------------------------------
 	if up.dot(Vector3.UP) < 0.3 and wheels_on < 2 and state.get_contact_count() > 0 and v.length() < 8.0:
