@@ -79,7 +79,7 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
   - **SHOWROOM** shows the car's name and performance tiles: top speed, acceleration, handling, boost and air control. The cars differ slightly but are balanced.
   - **CAR SETUP** has paint swatches plus **rims**, **underglow** and **boost flame** colours, all applied live and saved per car. Dimmed "?" options unlock with achievements.
   - **RACE** picks the **mode** (Race / Time Trial / Championship), the **track**, the **AI difficulty** (Easy / Normal / Hard), 3 or 4 racers and 1–9 laps.
-- **RACE ▶** (or Enter / pad A) starts. You race the car in the centre, and the AIs take the other cars.
+- **RACE ▶** (or Enter / pad A) opens the **track selection screen**: one card per circuit with an overhead map (coloured by height), length, loops, tunnels, metres upside down, trapdoor and your best lap. Tap a card to pick it (tap again or press RACE ▶ to go); ◀ ▶ and Enter work too, and ◀ GARAGE goes back. Then the race starts. You race the car in the centre, and the AIs take the other cars.
 - **☰ side menu** (or Esc / Start) slides out with:
   - a pilot header with your editable name and record,
   - **Profile**, **Graphics**, **Camera**, **Audio**, **Controls**, **Credits** and **Quit**, each expanding into neon cards with switches, segmented choices and sliders.

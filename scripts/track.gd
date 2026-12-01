@@ -96,6 +96,31 @@ func build() -> void:
 		trap_node.setup(self)
 
 
+## Overhead info for menus, without building any geometry: centre line
+## (XZ + height), length and feature counts of a layout.
+static func preview(layout_index: int) -> Dictionary:
+	var keep := layout
+	layout = layout_index
+	var t := Track.new()
+	t._sample_spline()
+	t._find_gap()
+	layout = keep
+	var pts := PackedVector3Array()
+	for i in range(0, t.count, 2):
+		pts.append(t.points[i])
+	var inverted := 0
+	for i in t.count:
+		if t.ups[i].y < -0.5:
+			inverted += 1
+	var info := {
+		"points": pts, "length": t.length_m, "loops": t.loop_ranges.size(),
+		"tunnels": t.tunnel_ranges.size(), "trapdoor": t.trapdoor.x >= 0,
+		"inverted_m": inverted * SPACING, "start": t.points[0], "start_dir": t.fwds[0],
+	}
+	t.free()
+	return info
+
+
 # ---------------------------------------------------------------- sampling --
 
 func _cr_point(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:

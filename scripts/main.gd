@@ -23,6 +23,7 @@ var garage: GarageUI
 var title: TitleScreen
 var touch: TouchControls
 var bindings: BindingEditor
+var track_select: TrackSelect
 var sound: Sound
 var _recorded := false
 var _spin_at_start := 0.0
@@ -131,6 +132,12 @@ func _ready() -> void:
 	add_child(bindings)
 	garage.customize_keys.connect(func(): bindings.open())
 	garage.tutorial_requested.connect(_on_tutorial_requested)
+	track_select = TrackSelect.new()
+	add_child(track_select)
+	track_select.chosen.connect(_on_track_chosen)
+	track_select.back.connect(func():
+		track_select.close()
+		garage.show_garage(showroom.selected))
 	replay_ui = ReplayUI.new()
 	add_child(replay_ui)
 	replay_ui.exit_requested.connect(_exit_replay)
@@ -226,6 +233,9 @@ func _ready() -> void:
 				garage._select_tab(int(arg.substr(13)))
 			elif arg.begins_with("--spin="):
 				_spin_at_start = float(arg.substr(7))
+		if "--trackselect" in args:
+			garage.visible = false
+			track_select.open()
 		if "--toast" in args:
 			toast.achievement(Achievements.entry("air_roll_pro"))
 		if "--touchedit" in args:
@@ -370,10 +380,27 @@ func _on_paint_picked(col: Color) -> void:
 	garage.show_car(showroom.selected)
 
 
+## RACE ▶ in the garage: the tutorial goes straight in, everything else
+## picks a track first.
 func _on_race_requested() -> void:
 	Sound.ui("confirm")
 	Profile.car_index = showroom.selected
 	Profile.save_profile()
+	if Profile.tutorial_done or Profile.mode != "race":
+		garage.visible = false
+		track_select.open()
+		return
+	_begin_from_garage()
+
+
+func _on_track_chosen(t: int) -> void:
+	Profile.track = t
+	Profile.save_profile()
+	track_select.close()
+	_begin_from_garage()
+
+
+func _begin_from_garage() -> void:
 	garage.visible = false
 	showroom.deactivate()
 	showroom.visible = false

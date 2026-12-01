@@ -237,7 +237,7 @@ func set_paint(index: int, col: Color) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not active or BindingEditor.is_open:
+	if not active or BindingEditor.is_open or TrackSelect.is_open:
 		return
 	# Mouse events also arrive for touches (Godot emulates mouse from touch).
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
