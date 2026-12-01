@@ -12,6 +12,8 @@ uniform float star_brightness = 3.0;
 group_uniforms nebula;
 uniform vec3 nebula_a : source_color = vec3(0.25, 0.05, 0.45);
 uniform vec3 nebula_b : source_color = vec3(0.02, 0.25, 0.45);
+group_uniforms clouds;
+uniform float cloud_strength : hint_range(0.0, 1.0) = 0.55;   // low cloud bank lit from below by the city
 group_uniforms aurora;
 uniform vec3 aurora_a : source_color = vec3(0.1, 0.9, 0.7);
 uniform vec3 aurora_b : source_color = vec3(0.7, 0.2, 1.0);
@@ -77,6 +79,17 @@ void sky() {
 			vec3 tint = mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.8, 0.9), hash13(cell + 9.0));
 			col += tint * star * star_brightness;
 		}
+	}
+
+	// Low cloud bank: stretched noise near the horizon, lit from below by the
+	// city's glow (bright underside near the horizon, darker higher up). It
+	// drifts slowly in the visible sky; the lighting capture sees it still.
+	if (h > 0.0 && h < 0.42) {
+		float drift = (animate && !AT_CUBEMAP_PASS) ? TIME * 0.01 : 0.0;
+		float cn = fbm(vec3(d.x * 5.0 + drift, d.y * 18.0, d.z * 5.0 - drift * 0.6));
+		float cl = smoothstep(0.5, 0.78, cn) * smoothstep(0.01, 0.07, h) * (1.0 - smoothstep(0.16, 0.42, h));
+		vec3 under = glow_color * 0.9 + vec3(0.12, 0.04, 0.22);
+		col = mix(col, under * (0.18 + 1.1 * exp(-h * 8.0)), cl * cloud_strength);
 	}
 
 	// Aurora: hanging curtains high in the sky that slowly sway. Animated

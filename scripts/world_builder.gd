@@ -162,11 +162,27 @@ func _build_city() -> void:
 		var w := rng.randf_range(16.0, 42.0)
 		var d := w * rng.randf_range(0.7, 1.4)
 		var pos := Vector3(CENTER.x + cos(ang) * r, FLOOR_Y + h * 0.5, CENTER.z + sin(ang) * r)
-		towers.append([pos, Vector3(w, h, d)])
-		# Some towers get a narrower setback tier on top.
+		# Most towers are turned off the street grid, so the skyline isn't a
+		# field of identically aligned boxes.
+		var yaw := rng.randf_range(-0.75, 0.75) if rng.randf() < 0.7 else 0.0
+		towers.append([pos, Vector3(w, h, d), yaw])
+		# Some towers get a narrower setback tier on top (sometimes twisted).
 		if rng.randf() < 0.45:
 			var h2 := h * rng.randf_range(0.2, 0.45)
-			towers.append([pos + Vector3(0, h * 0.5 + h2 * 0.5, 0), Vector3(w * 0.6, h2, d * 0.6)])
+			var twist := rng.randf_range(-0.35, 0.35) if rng.randf() < 0.4 else 0.0
+			towers.append([pos + Vector3(0, h * 0.5 + h2 * 0.5, 0), Vector3(w * 0.6, h2, d * 0.6), yaw + twist])
+		# A wide low podium under some of them: the city's lower floors.
+		if rng.randf() < 0.2 and w < 32.0:
+			var ph := rng.randf_range(10.0, 18.0)
+			towers.append([Vector3(pos.x, FLOOR_Y + ph * 0.5, pos.z), Vector3(w * 1.8, ph, d * 1.8), yaw])
+	# Slender needle towers in the distance, taller than the rest.
+	for i in 16:
+		var ang := rng.randf() * TAU
+		var r := rng.randf_range(520.0, 1200.0)
+		var h := rng.randf_range(230.0, 400.0)
+		var w := rng.randf_range(9.0, 15.0)
+		towers.append([Vector3(CENTER.x + cos(ang) * r, FLOOR_Y + h * 0.5, CENTER.z + sin(ang) * r),
+				Vector3(w, h, w * rng.randf_range(0.9, 1.3)), rng.randf_range(-0.8, 0.8)])
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -176,16 +192,19 @@ func _build_city() -> void:
 	mm.instance_count = towers.size()
 	for i in towers.size():
 		var t: Array = towers[i]
-		mm.set_instance_transform(i, Transform3D(Basis.from_scale(t[1]), t[0]))
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, t[2]) * Basis.from_scale(t[1]), t[0]))
 		var accent: Color = ACCENTS[rng.randi() % ACCENTS.size()]
 		mm.set_instance_custom_data(i, Color(accent.r, accent.g, accent.b, rng.randf()))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/tower.gdshader")
+	mat.set_shader_parameter("floor_y", FLOOR_Y)
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+	_build_rooftops(rng)
+	_build_skybridges(rng)
 
 	# Roof beacons (aircraft warning lights) on the taller towers.
 	var beacon_mm := MultiMesh.new()
@@ -210,6 +229,123 @@ func _build_city() -> void:
 	bmi.multimesh = beacon_mm
 	bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(bmi)
+
+
+## Rooftop clutter (plant rooms, vents, tanks) on mid-height towers.
+func _build_rooftops(rng: RandomNumberGenerator) -> void:
+	var xforms := []
+	for t in towers:
+		var size: Vector3 = t[1]
+		if size.y < 40.0 or size.y > 240.0 or size.x < 12.0 or rng.randf() > 0.7:
+			continue
+		var pos: Vector3 = t[0]
+		var yaw: float = t[2]
+		var top := pos.y + size.y * 0.5
+		for k in rng.randi_range(1, 3):
+			var bs := Vector3(size.x * rng.randf_range(0.12, 0.3), rng.randf_range(2.0, 6.0), size.z * rng.randf_range(0.12, 0.3))
+			var off := Basis(Vector3.UP, yaw) * Vector3(rng.randf_range(-0.3, 0.3) * size.x, 0.0, rng.randf_range(-0.3, 0.3) * size.z)
+			xforms.append(Transform3D(Basis(Vector3.UP, yaw + rng.randf_range(-0.2, 0.2)) * Basis.from_scale(bs),
+					Vector3(pos.x + off.x, top + bs.y * 0.5, pos.z + off.z)))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = BoxMesh.new()
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.07, 0.075, 0.11)
+	m.metallic = 0.7
+	m.roughness = 0.35
+	mmi.material_override = m
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+
+
+## Glowing skybridges linking neighbouring towers at mid height.
+func _build_skybridges(rng: RandomNumberGenerator) -> void:
+	var cands := []
+	for t in towers:
+		if t[1].y > 70.0 and t[1].x > 14.0 and t[1].y < 300.0 and Vector2(t[0].x - CENTER.x, t[0].z - CENTER.z).length() < 850.0:
+			cands.append(t)
+	var tubes := []
+	var lines := []
+	var colors := []
+	var used := {}
+	for a in cands.size():
+		if rng.randf() > 0.4 or used.has(a):
+			continue
+		var best := -1
+		var best_d := 1e9
+		for b in cands.size():
+			if b == a or used.has(b):
+				continue
+			var d := Vector2(cands[a][0].x - cands[b][0].x, cands[a][0].z - cands[b][0].z).length()
+			if d > 55.0 and d < 140.0 and d < best_d:
+				best_d = d
+				best = b
+		if best < 0:
+			continue
+		used[a] = true
+		used[best] = true
+		var ta: Array = cands[a]
+		var tb: Array = cands[best]
+		var y := FLOOR_Y + minf(ta[1].y, tb[1].y) * rng.randf_range(0.3, 0.65)
+		var pa := Vector3(ta[0].x, y, ta[0].z)
+		var pb := Vector3(tb[0].x, y, tb[0].z)
+		var dir := (pb - pa).normalized()
+		var len := pa.distance_to(pb)
+		var mid := (pa + pb) * 0.5
+		var q := Quaternion(Vector3.UP, dir)
+		tubes.append(Transform3D(Basis(q) * Basis.from_scale(Vector3(1.0, len, 1.0)), mid))
+		lines.append(Transform3D(Basis(q) * Basis.from_scale(Vector3(1.0, len, 1.0)), mid + Vector3(0, -1.5, 0)))
+		colors.append(ACCENTS[rng.randi() % ACCENTS.size()])
+	if tubes.is_empty():
+		return
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 2.2
+	cyl.bottom_radius = 2.2
+	cyl.height = 1.0
+	cyl.radial_segments = 8
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.05, 0.06, 0.1)
+	glass.metallic = 0.8
+	glass.roughness = 0.25
+	cyl.material = glass
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = cyl
+	mm.instance_count = tubes.size()
+	for i in tubes.size():
+		mm.set_instance_transform(i, tubes[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	# The light strip along the underside, in each bridge's accent colour.
+	var strip := CylinderMesh.new()
+	strip.top_radius = 0.35
+	strip.bottom_radius = 0.35
+	strip.height = 1.0
+	strip.radial_segments = 5
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.vertex_color_use_as_albedo = true
+	sm.albedo_color = Color(1.6, 1.6, 1.6)
+	strip.material = sm
+	var mm2 := MultiMesh.new()
+	mm2.transform_format = MultiMesh.TRANSFORM_3D
+	mm2.use_colors = true
+	mm2.mesh = strip
+	mm2.instance_count = lines.size()
+	for i in lines.size():
+		mm2.set_instance_transform(i, lines[i])
+		mm2.set_instance_color(i, colors[i])
+	var mi2 := MultiMeshInstance3D.new()
+	mi2.multimesh = mm2
+	mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi2)
 
 
 ## Big floating holographic signs with original slogans.

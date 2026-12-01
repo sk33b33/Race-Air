@@ -427,11 +427,15 @@ func _build_tower_screens() -> void:
 		var size: Vector3 = t[1]
 		if size.y < 60.0 or rng.randf() > 0.45:
 			continue
+		var yaw: float = t[2] if t.size() > 2 else 0.0
 		var to_c := (WorldBuilder.CENTER - pos)
 		to_c.y = 0.0
-		var n := Vector3(signf(to_c.x), 0, 0) if absf(to_c.x) > absf(to_c.z) else Vector3(0, 0, signf(to_c.z))
-		var face_w := size.z if absf(n.x) > 0.0 else size.x
-		var half_depth := (size.x if absf(n.x) > 0.0 else size.z) * 0.5
+		# Pick the face toward the city centre in the tower's own frame.
+		var local := Basis(Vector3.UP, -yaw) * to_c
+		var n_local := Vector3(signf(local.x), 0, 0) if absf(local.x) > absf(local.z) else Vector3(0, 0, signf(local.z))
+		var n := Basis(Vector3.UP, yaw) * n_local
+		var face_w := size.z if absf(n_local.x) > 0.0 else size.x
+		var half_depth := (size.x if absf(n_local.x) > 0.0 else size.z) * 0.5
 		var w := face_w * rng.randf_range(0.72, 0.92)
 		var h := minf(size.y * 0.3, w * rng.randf_range(0.36, 0.62))   # wide, like the logo
 		var cy := pos.y + size.y * rng.randf_range(0.0, 0.25)
