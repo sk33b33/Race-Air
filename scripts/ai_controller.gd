@@ -11,6 +11,7 @@ var pace_mult := 1.0     ## set by the race manager (light catch-up)
 var corner_bonus := 1.0  ## difficulty: >1 carries more speed through bends
 var boost_reserve := 20.0  ## difficulty: boost kept back before using it on straights
 var force_drift := false ## screenshots / debug: drift whenever moving
+var force_boost := false ## screenshots / debug: boost all the time (meter stays full)
 var stuck_timer := 0.0
 ## Speed to take the jump at: enough to clear the gap on both circuits,
 ## not so much that the fastest cars overshoot the landing.
@@ -82,7 +83,9 @@ func update(car: Car, dt: float) -> void:
 		want_boost = car.boost > 0.0
 	elif bend < 0.12 and aligned and car.boost > boost_reserve * skill and fwd_speed > 18.0 and fwd_speed < top + 10.0:
 		want_boost = true
-	car.in_boost = want_boost and not rolling
+	car.in_boost = (want_boost and not rolling) or force_boost
+	if force_boost:
+		car.boost = Car.BOOST_MAX
 
 	# Air: level the car to world up; double jump if sinking short of the landing.
 	car.in_pitch = 0.0

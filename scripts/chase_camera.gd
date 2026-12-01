@@ -17,6 +17,7 @@ var _up := Vector3.UP
 var _smooth_pos := Vector3.ZERO
 var _orbit := 0.0
 var _trauma := 0.0
+var _boost_pull := 0.0     ## 0..1, eased: the camera drops back while boosting
 var _shake_t := 0.0
 
 
@@ -83,7 +84,9 @@ func _process(delta: float) -> void:
 	_smooth_pos = pos - _up * d.dot(_up) * (1.0 - _k(9.0, delta))
 
 	var speed := vel.length()
-	var dist := Profile.cam_distance + speed * 0.045 + view_distance
+	var pull_target := 1.0 if (target.boosting and not reduced_effects) else 0.0
+	_boost_pull = lerpf(_boost_pull, pull_target, _k(3.5, delta))
+	var dist := Profile.cam_distance + speed * 0.045 + view_distance + _boost_pull * 1.3
 	var view_dir := _dir.rotated(_up, view_yaw + (PI if look_back else 0.0))
 	global_position = _smooth_pos - view_dir * dist + _up * Profile.cam_height
 	var look_ahead := 6.0 if view_yaw == 0.0 else 0.0

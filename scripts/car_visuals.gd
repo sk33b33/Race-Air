@@ -13,7 +13,14 @@ var _wheel_rest_y: Array[float] = []
 var _paint_mat: StandardMaterial3D
 var _trim_mat: StandardMaterial3D
 var _under_light: OmniLight3D
-var _flame: MeshInstance3D
+var _flames: Array[MeshInstance3D] = []      ## outer / inner flame meshes (both exhausts)
+var _flame_mats: Array[ShaderMaterial] = []
+var _flame_len: Array[float] = []             ## length factor of each flame mesh
+var _boost_trails: Array[LightTrail] = []
+var _burst: GPUParticles3D
+var _was_boosting := false
+var _flame_col := Color(1.0, 0.5, 0.15)
+var _under_base := 2.2
 var _boost_particles: Array[GPUParticles3D] = []
 var _exhaust_light: OmniLight3D
 var _trails: Array[LightTrail] = []   ## red tail-light streaks
@@ -24,7 +31,6 @@ var _boost_glow := 0.0
 var _shadow_mat: StandardMaterial3D
 var _rim_mat: StandardMaterial3D
 var _rim_surfaces: Array = []   ## [MeshInstance3D, surface] using the model's rim material
-var _flame_mat: StandardMaterial3D
 var _flame_ramps: Array[Gradient] = []
 var _glow_color = null           ## underglow override (null = paint)
 var _shadow_mi: MeshInstance3D
@@ -219,10 +225,15 @@ func apply_style(style: Dictionary) -> void:
 	if _under_light != null:
 		var off: bool = _glow_color != null and (_glow_color as Color).get_luminance() < 0.01
 		_under_light.light_color = car.body_color if _glow_color == null else _glow_color
-		_under_light.light_energy = 0.0 if off else 2.2
+		_under_base = 0.0 if off else 2.2
+		_under_light.light_energy = _under_base
 	var fc: Color = style["flame"]
-	if _flame_mat != null:
-		_flame_mat.albedo_color = Color(fc.lightened(0.15), 0.55)
+	_flame_col = fc
+	for m in _flame_mats:
+		m.set_shader_parameter("flame_color", fc)
+		m.set_shader_parameter("core_color", fc.lerp(Color(1.0, 0.97, 0.88), 0.82))
+	for t in _boost_trails:
+		t.color = fc
 	for g in _flame_ramps:
 		g.set_color(0, Color(fc.lightened(0.35), 0.7))
 		g.set_color(g.get_point_count() - 1, Color(fc.darkened(0.3), 0.0))
@@ -461,33 +472,53 @@ func _build_name_tag() -> void:
 
 # ---------------------------------------------------------------- boost fx --
 
-func _build_boost_fx() -> void:
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 0.2
-	cone.height = 1.0
-	var core := StandardMaterial3D.new()
-	core.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	core.albedo_color = Color(1.0, 0.6, 0.3, 0.55)
-	_flame_mat = core
-	core.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	core.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	cone.material = core
-	_flame = _mesh(cone, Vector3(0, _ground_y + 0.35, 2.7), Vector3(90, 0, 0))
-	_flame.visible = false
+## Exhaust positions (x offsets) and the nozzle's z at the rear bumper.
+const EXHAUST_X := [-0.45, 0.45]
+const NOZZLE_Z := 2.2
 
-	for side in [-0.45, 0.45]:
+
+func _build_boost_fx() -> void:
+	# Flames: an outer coloured one and a thinner white-hot inner one at each
+	# exhaust, shaped and animated by boost_flame.gdshader.
+	var tube := CylinderMesh.new()
+	tube.top_radius = 1.0
+	tube.bottom_radius = 1.0
+	tube.height = 1.0
+	tube.radial_segments = 14
+	tube.rings = 14
+	tube.cap_top = false
+	tube.cap_bottom = false
+	var shader: Shader = load("res://shaders/boost_flame.gdshader")
+	for x in EXHAUST_X:
+		for inner in [false, true]:
+			var mat := ShaderMaterial.new()
+			mat.shader = shader
+			mat.set_shader_parameter("width", 0.11 if inner else 0.2)
+			mat.set_shader_parameter("core_bias", 0.9 if inner else 0.0)
+			mat.set_shader_parameter("speed", 8.0 if inner else 6.0)
+			mat.set_shader_parameter("diamonds", 1.2 if inner else 0.4)
+			mat.set_shader_parameter("brightness", 0.55 if inner else 0.7)
+			var mi := _mesh(tube, Vector3(x, _ground_y + 0.38, NOZZLE_Z), Vector3(90, 0, 0))
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visible = false
+			_flames.append(mi)
+			_flame_mats.append(mat)
+			_flame_len.append(0.62 if inner else 1.0)
+
+	# Hot core particles streaming back, plus embers that arc down.
+	for side in EXHAUST_X:
 		var p := GPUParticles3D.new()
-		p.amount = Graphics.particles(60)
-		p.lifetime = 0.32
+		p.amount = Graphics.particles(50)
+		p.lifetime = 0.36
 		p.local_coords = false
 		p.emitting = false
-		p.position = Vector3(side, _ground_y + 0.35, 2.25)
+		p.position = Vector3(side, _ground_y + 0.38, NOZZLE_Z)
 		var pm := ParticleProcessMaterial.new()
 		pm.direction = Vector3(0, 0, 1)
-		pm.spread = 7.0
-		pm.initial_velocity_min = 9.0
-		pm.initial_velocity_max = 15.0
+		pm.spread = 6.0
+		pm.initial_velocity_min = 10.0
+		pm.initial_velocity_max = 17.0
 		pm.gravity = Vector3.ZERO
 		pm.damping_min = 4.0
 		pm.damping_max = 8.0
@@ -508,16 +539,133 @@ func _build_boost_fx() -> void:
 		pm.color_ramp = gt
 		_flame_ramps.append(grad)
 		p.process_material = pm
-		p.draw_pass_1 = _glow_quad(0.3)
+		p.draw_pass_1 = _glow_quad(0.15)
 		add_child(p)
 		_boost_particles.append(p)
+	var embers := GPUParticles3D.new()
+	embers.amount = Graphics.particles(40)
+	embers.lifetime = 0.8
+	embers.local_coords = false
+	embers.emitting = false
+	embers.position = Vector3(0, _ground_y + 0.4, NOZZLE_Z + 0.2)
+	embers.visibility_aabb = AABB(Vector3(-6, -4, -2), Vector3(12, 8, 18))
+	var em := ParticleProcessMaterial.new()
+	em.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	em.emission_box_extents = Vector3(0.55, 0.12, 0.1)
+	em.direction = Vector3(0, 0.25, 1)
+	em.spread = 20.0
+	em.initial_velocity_min = 7.0
+	em.initial_velocity_max = 16.0
+	em.gravity = Vector3(0, -7.0, 0)
+	em.damping_min = 1.0
+	em.damping_max = 3.0
+	em.scale_min = 0.4
+	em.scale_max = 1.0
+	var eg := Gradient.new()
+	eg.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+	eg.colors = PackedColorArray([Color(1.0, 0.95, 0.7, 1.0), Color(1.0, 0.5, 0.12, 0.8), Color(0.8, 0.1, 0.05, 0.0)])
+	var egt := GradientTexture1D.new()
+	egt.gradient = eg
+	em.color_ramp = egt
+	_flame_ramps.append(eg)
+	embers.process_material = em
+	embers.draw_pass_1 = _glow_quad(0.06)
+	add_child(embers)
+	_boost_particles.append(embers)
+	# Ignition burst: sparks thrown back when the boost lights.
+	_burst = GPUParticles3D.new()
+	_burst.amount = Graphics.particles(36)
+	_burst.lifetime = 0.55
+	_burst.one_shot = true
+	_burst.explosiveness = 1.0
+	_burst.local_coords = false
+	_burst.emitting = false
+	_burst.position = Vector3(0, _ground_y + 0.4, NOZZLE_Z)
+	_burst.visibility_aabb = AABB(Vector3(-8, -6, -4), Vector3(16, 12, 24))
+	var bm := ParticleProcessMaterial.new()
+	bm.direction = Vector3(0, 0.1, 1)
+	bm.spread = 38.0
+	bm.initial_velocity_min = 10.0
+	bm.initial_velocity_max = 26.0
+	bm.gravity = Vector3(0, -9.0, 0)
+	bm.damping_min = 2.0
+	bm.damping_max = 5.0
+	bm.scale_min = 0.5
+	bm.scale_max = 1.3
+	bm.color_ramp = egt
+	_burst.process_material = bm
+	_burst.draw_pass_1 = _glow_quad(0.08)
+	add_child(_burst)
+	_boost_particles.append(_burst)
+
+	# Glowing ribbons off both exhausts while boosting.
+	for x in EXHAUST_X:
+		var t := LightTrail.new()
+		t.anchor = self
+		t.local_offset = Vector3(x, _ground_y + 0.38, NOZZLE_Z + 0.1)
+		t.color = _flame_col
+		t.width = 0.1
+		t.lifetime = 0.55
+		add_child(t)
+		_boost_trails.append(t)
 
 	_exhaust_light = OmniLight3D.new()
-	_exhaust_light.light_color = Color(1.0, 0.55, 0.2)
-	_exhaust_light.omni_range = 7.0
+	_exhaust_light.light_color = _flame_col
+	_exhaust_light.omni_range = 8.0
 	_exhaust_light.light_energy = 0.0
-	_exhaust_light.position = Vector3(0, _ground_y + 0.6, 2.9)
+	_exhaust_light.position = Vector3(0, _ground_y + 0.6, 3.0)
 	add_child(_exhaust_light)
+
+
+## One-off effects when the boost lights: a flash, an expanding shock ring
+## and the spark burst.
+func _boost_ignite() -> void:
+	if not Graphics.get_value("particles"):
+		return
+	_burst.restart()
+	_burst.emitting = true
+	var origin := global_transform * Vector3(0, _ground_y + 0.4, NOZZLE_Z + 0.15)
+	var facing := global_transform.basis.orthonormalized()
+	for kind in ["flash", "ring"]:
+		var q := QuadMesh.new()
+		q.size = Vector2(1, 1)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.albedo_color = Color(_flame_col.lightened(0.5), 1.0)
+		var tex := GradientTexture2D.new()
+		var g := Gradient.new()
+		if kind == "flash":
+			g.offsets = PackedFloat32Array([0.0, 1.0])
+			g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+			m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		else:
+			g.offsets = PackedFloat32Array([0.0, 0.62, 0.8, 0.9, 1.0])
+			g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)])
+		tex.gradient = g
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 128
+		tex.height = 128
+		m.albedo_texture = tex
+		q.material = m
+		var mi := MeshInstance3D.new()
+		mi.mesh = q
+		mi.top_level = true
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		# Ring: faces the rear (quad normal = car +Z); flash: billboard.
+		mi.global_transform = Transform3D(facing, origin)
+		var end_scale := 5.0 if kind == "ring" else 2.4
+		var life := 0.38 if kind == "ring" else 0.2
+		mi.scale = Vector3.ONE * (0.6 if kind == "ring" else 0.4)
+		var tw := mi.create_tween().set_parallel(true)
+		tw.tween_property(mi, "scale", Vector3.ONE * end_scale, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_property(m, "albedo_color:a", 0.0, life)
+		tw.chain().tween_callback(mi.queue_free)
 
 
 ## Soft round additive billboard used by all particle effects.
@@ -732,13 +880,36 @@ func _process(delta: float) -> void:
 		_wheel_spin[i].rotation.x = _spin_angle
 
 	var boosting := car.boosting
-	_boost_glow = move_toward(_boost_glow, 1.0 if boosting else 0.0, delta * 6.0)
-	_flame.visible = _boost_glow > 0.05
-	if _flame.visible:
-		_flame.scale = Vector3(1.0, randf_range(0.8, 1.3) * _boost_glow, 1.0)
+	if boosting and not _was_boosting:
+		_boost_ignite()
+	_was_boosting = boosting
+	_boost_glow = move_toward(_boost_glow, 1.0 if boosting else 0.0, delta * 7.0)
+	var show_flame := _boost_glow > 0.03
+	# Flame length grows with speed and flickers; it also lights up fast at
+	# ignition and shrinks away when the boost ends.
+	var spd_k := clampf(v.length() / 62.0, 0.0, 1.0)
+	var len_now := lerpf(1.5, 2.7, spd_k) * _boost_glow
+	for k in _flames.size():
+		var f := _flames[k]
+		f.visible = show_flame
+		if show_flame:
+			var l: float = maxf(0.05, len_now * _flame_len[k] * randf_range(0.88, 1.12))
+			f.scale = Vector3(1.0, l, 1.0)
+			f.position.z = NOZZLE_Z + l * 0.5
+			_flame_mats[k].set_shader_parameter("intensity", clampf(_boost_glow * 1.15, 0.0, 1.0))
 	for p in _boost_particles:
-		p.emitting = boosting
-	_exhaust_light.light_energy = _boost_glow * 1.5
+		p.emitting = boosting if p != _burst else p.emitting
+	for t in _boost_trails:
+		t.active = boosting
+	_exhaust_light.light_energy = _boost_glow * (1.2 + 0.6 * spd_k)
+	# The whole car warms up: underglow brightens and the paint picks up a
+	# faint flame-coloured sheen while boosting.
+	if _under_light != null and _under_base > 0.0:
+		_under_light.light_energy = _under_base + 2.0 * _boost_glow
+	if _paint_mat != null:
+		_paint_mat.emission_enabled = _boost_glow > 0.02
+		_paint_mat.emission = _flame_col
+		_paint_mat.emission_energy_multiplier = 0.1 * _boost_glow
 
 	if _tag != null:
 		var cam := get_viewport().get_camera_3d()

@@ -304,6 +304,7 @@ func _ready() -> void:
 		start_match(4, shot_laps)
 		human.controller = AIController.new(track, 0.0, 0.93 if match_mode == "trial" else 1.0)
 		human.controller.force_drift = "--drift" in OS.get_cmdline_user_args()
+		human.controller.force_boost = "--boost" in OS.get_cmdline_user_args()
 		camera.process_mode = Node.PROCESS_MODE_ALWAYS  # keeps framing while a capture pauses the game
 		if "--trapcam" in OS.get_cmdline_user_args() and track.trapdoor.x >= 0:
 			Trapdoor.force_open = "--open" in OS.get_cmdline_user_args()
@@ -320,7 +321,9 @@ func _ready() -> void:
 			camera.look_at(c + Vector3(0, -2, 0), Vector3.UP)
 			camera.fov = 62.0
 		for arg in OS.get_cmdline_user_args():
-			if arg.begins_with("--view-yaw="):
+			if arg.begins_with("--view-dist="):
+				camera.view_distance = float(arg.substr(12))
+			elif arg.begins_with("--view-yaw="):
 				camera.view_yaw = deg_to_rad(float(arg.substr(11)))
 				camera.view_distance = -2.0
 
@@ -911,6 +914,7 @@ func _haptics_tick(dt: float) -> void:
 		return
 	if human.boosting and not _hap_was_boosting:
 		Haptics.boost_start()
+		camera.shake(0.14)
 	var sonic := human.linear_velocity.length() >= human.supersonic_speed
 	if sonic and not _hap_sonic:
 		Sound.sfx("supersonic", null, -6.0)

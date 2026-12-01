@@ -11,19 +11,19 @@ extends RefCounted
 
 const PRESETS := {
 	"low": {
-		"render_scale": 0.67, "fps_limit": 60, "msaa": 0, "bloom": false, "blur": 0.0,
+		"render_scale": 0.67, "fps_limit": 60, "msaa": 0, "bloom": false, "blur": 0.0, "motion_blur": false,
 		"reflections": false, "ambient_occlusion": false, "fog": false, "shadows": 0,
 		"refraction": false, "particles": false, "car_lights": false, "lamp_lights": false,
 		"sky_motion": false, "searchlights": false, "motes": false, "detail": false,
 	},
 	"medium": {
-		"render_scale": 0.85, "fps_limit": 60, "msaa": 0, "bloom": true, "blur": 0.0,
+		"render_scale": 0.85, "fps_limit": 60, "msaa": 0, "bloom": true, "blur": 0.0, "motion_blur": false,
 		"reflections": false, "ambient_occlusion": false, "fog": false, "shadows": 1,
 		"refraction": true, "particles": true, "car_lights": true, "lamp_lights": false,
 		"sky_motion": true, "searchlights": true, "motes": false, "detail": false,
 	},
 	"high": {
-		"render_scale": 1.0, "fps_limit": 0, "msaa": 2, "bloom": true, "blur": 0.5,
+		"render_scale": 1.0, "fps_limit": 0, "msaa": 2, "bloom": true, "blur": 0.5, "motion_blur": true,
 		"reflections": true, "ambient_occlusion": true, "fog": true, "shadows": 2,
 		"refraction": true, "particles": true, "car_lights": true, "lamp_lights": true,
 		"sky_motion": true, "searchlights": true, "motes": true, "detail": true,

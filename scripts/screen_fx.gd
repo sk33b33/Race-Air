@@ -7,6 +7,8 @@ var camera: ChaseCamera
 var _mat: ShaderMaterial
 var _amount := 0.0
 var _boost := 0.0
+var _kick := 0.0
+var _was_boosting := false
 
 
 func _ready() -> void:
@@ -31,6 +33,13 @@ func _process(delta: float) -> void:
 	var target := 0.0 if reduced else clampf((speed - 30.0) / 30.0, 0.0, 1.0)
 	_amount = lerpf(_amount, target, 1.0 - exp(-5.0 * delta))
 	_boost = lerpf(_boost, 1.0 if boosting and not reduced else 0.0, 1.0 - exp(-8.0 * delta))
+	# A short surge of edge glow and colour split when the boost lights.
+	if boosting and not _was_boosting and not reduced:
+		_kick = 1.0
+	_was_boosting = boosting
+	_kick = maxf(0.0, _kick - delta * 3.0)
+	_mat.set_shader_parameter("kick", _kick)
+	_mat.set_shader_parameter("blur_amount", 1.0 if Graphics.get_value("motion_blur") else 0.0)
 	_mat.set_shader_parameter("amount", _amount)
 	_mat.set_shader_parameter("boost", _boost)
 	_mat.set_shader_parameter("vignette", 0.35 if car != null else 0.2)

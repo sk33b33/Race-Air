@@ -698,6 +698,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 
 			var e := Neon.card("EFFECTS", "✦", Neon.PINK)
 			_gfx_switch(e, "Bloom glow", "bloom", Neon.PINK)
+			_gfx_switch(e, "Boost motion blur", "motion_blur", Neon.PINK)
 			var blur := Neon.slider_row("Distance blur", Neon.PINK, 0.0, 1.0, 0.05,
 					Graphics.get_value("blur"), func(x): return "OFF" if x < 0.01 else "%d%%" % roundi(x * 100.0),
 					func(x): _gfx("blur", x))

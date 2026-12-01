@@ -10,14 +10,15 @@ An original arcade air-racing game built in **Godot 4.5**. You race rocket cars 
 ## Graphics
 - **Renderer:** Forward+ with ACES tonemapping, bloom, screen-space reflections on the glossy road, SSAO, volumetric fog and soft moonlight shadows.
 - **Cars:** each grid slot gets a different car, so no model appears twice in a race. You drive the Golf GTI. The AIs drive the Focus RS, the Roadster and (in 4-car races) the BMW M3 E30. Each car is recoloured per racer, and its own wheels spin, steer and move with the suspension. The roster is in `scripts/car_roster.gd`.
-- **Car effects:** boost exhaust particles and light, light trails at speed, shock rings on jump and double jump, and sparks on hard landings.
+- **Car effects:** light trails at speed, shock rings on jump and double jump, and sparks on hard landings.
+- **Boost:** each exhaust burns a shaped, flickering flame (white-hot core, turbulent tongues, shock diamonds) that grows with speed; lighting the boost fires a flash, an expanding shock ring and a burst of sparks, then embers and glowing ribbons stream behind the car. The underglow brightens and the paint picks up a warm sheen, the camera shakes and drops back a little, and the screen edges flare with a colour split and a radial motion blur. Flame colours follow your CAR SETUP choice. The blur is a graphics switch (**Boost motion blur**, on for High only) and is skipped on Low.
 - **Track:** a road deck with panel detail, lane dashes and edge lights that pulse forward. Hex-pattern energy-glass barriers with neon tube rails, support pylons, holographic rings, and a lit underside you see when jumping the gap.
 - **World:** a procedural night sky with stars, nebula, aurora and shooting stars. Below the track is a city skyline with randomly lit windows, blinking roof beacons and holo billboards, over a pulsing grid floor.
 - **Feel:** camera shake on jumps and landings, FOV kick and speed lines when going fast, and a boost glow at the screen edges.
 - **Graphics settings** (☰ → **Graphics**, applied live, even mid-race):
   - **Quality preset:** LOW / MED / HIGH, or CUSTOM once you change anything.
   - **Performance:** render resolution (50–100 %), frame rate limit (30 / 60 / max), anti-aliasing, FPS counter. With distance blur on, anti-aliasing uses SMAA instead of MSAA (MSAA breaks the blur's depth and smears the whole picture).
-  - **Effects:** bloom, distance blur slider, reflections, ambient occlusion, volumetric fog, shadows (off/low/high), glass refraction, particles, car lights and beams, track lamp lights, high detail.
+  - **Effects:** bloom, boost motion blur, distance blur slider, reflections, ambient occlusion, volumetric fog, shadows (off/low/high), glass refraction, particles, car lights and beams, track lamp lights, high detail.
   - **Background:** sky motion (aurora, shooting stars, twinkle), searchlights, floating motes.
   - If a phone lags, start with LOW, then lower the resolution or cap at 30/60 FPS. Glass refraction off avoids a full-screen copy every frame.
 - **Camera settings** (☰ → **Camera**): chase distance, height and field-of-view sliders, Camera FX (shake, speed lines, FOV kick) on/off, and reset.
