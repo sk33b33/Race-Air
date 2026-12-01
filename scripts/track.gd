@@ -91,6 +91,7 @@ func build() -> void:
 	_build_markers()
 	_build_boost_pads()
 	_build_start_arch()
+	_build_start_grid()
 	if trapdoor.x >= 0:
 		trap_node = Trapdoor.new()
 		add_child(trap_node)
@@ -1082,6 +1083,58 @@ func _build_boost_pads() -> void:
 			var area := BoostPad.new()
 			area.transform = xf
 			add_child(area)
+			# A column of light so pads show from far away.
+			var col := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.35
+			cm.bottom_radius = 1.0
+			cm.height = 7.0
+			cm.radial_segments = 12
+			cm.cap_top = false
+			cm.cap_bottom = false
+			var cmat := ShaderMaterial.new()
+			cmat.shader = load("res://shaders/headlight_beam.gdshader")
+			cmat.set_shader_parameter("color", Color(1.0, 0.55, 0.1))
+			cmat.set_shader_parameter("intensity", 0.7)
+			cmat.set_shader_parameter("beam_length", 7.0)
+			cm.material = cmat
+			col.mesh = cm
+			col.transform = Transform3D(xf.basis, xf.origin + up_at(i) * 3.5)
+			col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(col)
+
+
+## Painted grid slots behind the start line (where the cars line up): a thin
+## glowing outline per slot, with a tick on the front bar.
+func _build_start_grid() -> void:
+	var col := Color(0.85, 0.95, 1.0)
+	var rows := [-6, -11]            # sample indices of the grid rows (see start_match)
+	var mat := _emissive(col, 2.2)
+	for row in rows:
+		var i := wrapi_idx(row)
+		for lateral in [-4.5, 4.5]:
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var hw := 1.35              # half width / half length of the slot
+			var hl := 2.4
+			var t := 0.07
+			for bar in [[Vector2(-hw, -hl), Vector2(hw, -hl + t)],      # front
+					[Vector2(-hw, hl - t), Vector2(hw, hl)],             # rear (short)
+					[Vector2(-hw, -hl), Vector2(-hw + t, hl)],           # left
+					[Vector2(hw - t, -hl), Vector2(hw, hl)]]:            # right
+				var a: Vector2 = bar[0]
+				var b: Vector2 = bar[1]
+				for tri in [[a, Vector2(b.x, a.y), b], [a, b, Vector2(a.x, b.y)]]:
+					for p in tri:
+						st.set_normal(Vector3.UP)
+						st.add_vertex(Vector3(p.x, 0.0, p.y))
+			var mi := MeshInstance3D.new()
+			mi.mesh = st.commit()
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var centre: Vector3 = point(i) + right(i) * lateral + up_at(i) * 0.035
+			mi.transform = Transform3D(Basis.looking_at(fwd(i), up_at(i)), centre)
+			add_child(mi)
 
 
 func _build_start_arch() -> void:

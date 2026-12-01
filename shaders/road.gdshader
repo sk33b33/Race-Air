@@ -98,6 +98,9 @@ void fragment() {
 	vec2 stud_p = vec2(lane_d * road_width, (fract(y / 6.0) - 0.5) * 6.0);
 	float stud = 1.0 - smoothstep(0.07, 0.11, length(stud_p));
 	float stud_blink = 0.75 + 0.25 * sin(TIME * 4.0 - y * 0.15);
+	// Rumble kerb: alternating light blocks just inside the edge strip.
+	float edge_m = edge_dist * road_width;
+	float kerb = step(0.55, edge_m) * step(edge_m, 1.05) * step(0.5, fract(y / 3.0));
 	// Panel seams, chevrons.
 	float seam = step(0.985, fract(y / 8.0)) + (1.0 - smoothstep(0.0015, 0.003, abs(edge_dist - 0.06)));
 	float cy = fract(y / 50.0) * 50.0;
@@ -143,7 +146,12 @@ void fragment() {
 
 	// Fresnel: more mirror-like at grazing angles.
 	float fres = pow(1.0 - facing, 4.0);
-	float solid = clamp(edge + dash + stud + chev + seam * 0.5, 0.0, 1.0);
+	float solid = clamp(edge + dash + stud + chev + seam * 0.5 + kerb * 0.6, 0.0, 1.0);
+	// Lane lights chase forward (the dashes pulse in sequence).
+	float chase = 0.5 + 0.5 * pow(0.5 + 0.5 * sin(y * 0.35 - TIME * 9.0), 3.0);
+	// Flecks of light deep in the glass that twinkle.
+	vec2 fc = floor(vec2(mx * 9.0, y * 9.0));
+	float fleck = step(0.994, hash12(fc)) * (0.5 + 0.5 * sin(TIME * 2.5 + hash12(fc + 3.1) * 40.0));
 	vec3 through = behind * glass_tint * transmission * (1.0 - rubber * 0.7) * (1.0 - fres * 0.7);
 	ALBEDO = body_color * (1.0 - wet * 0.5);
 	METALLIC = 0.0;
@@ -151,14 +159,15 @@ void fragment() {
 	SPECULAR = 0.9;
 	// Neon spill: the edge strips light the glass near them, in streaks
 	// along the road (like a wet reflection), brightening with the pulses.
-	float edge_m = edge_dist * road_width;
 	float spill = exp(-edge_m / spill_width) * (0.55 + 0.45 * vnoise(vec2(mx * 1.3, y * 0.09)));
 	vec3 spill_col = edge_col * spill * spill_strength * (0.8 + pulse * 1.2) * (1.0 - fres * 0.5);
 	EMISSION = spill_col * (1.0 - solid) + through * (1.0 - solid)
 			+ sheen_color * fres * 0.35
 			+ circuit_color * c * circuit_energy * c_pulse * (1.0 - solid) * (1.0 - fres)
 			+ edge_col * edge * (2.2 + pulse * 3.0)
-			+ vec3(0.8, 0.85, 1.0) * dash * 0.6
+			+ vec3(0.8, 0.85, 1.0) * dash * 0.6 * chase * 1.5
+			+ edge_col * kerb * (0.8 + pulse * 1.2)
+			+ vec3(0.7, 0.85, 1.0) * fleck * 1.1 * (1.0 - solid)
 			+ stud_color * stud * 3.5 * stud_blink
 			+ mix(edge_color, edge_color_b, sector) * chev * 0.9;
 	// The refracted background is drawn by the shader itself, so the deck

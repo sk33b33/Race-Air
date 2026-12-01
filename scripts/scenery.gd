@@ -29,6 +29,7 @@ func build(t: Track, w: WorldBuilder) -> void:
 	world = w
 	_build_lamps()
 	_build_chevron_boards()
+	_build_barrier_posts()
 	_build_cork_tunnel()
 	_build_tunnel_hoops()
 	_build_deck_ribs()
@@ -149,6 +150,34 @@ func _build_lamps() -> void:
 	head_mat.emission = Color(0.85, 0.9, 1.0)
 	head_mat.emission_energy_multiplier = 2.2
 	_multimesh(BoxMesh.new(), heads, head_mat, [], head_cols)
+
+
+# ----------------------------------------------------------- barrier posts --
+
+## Dark metal posts along both barriers with a glowing cap (cyan on the left,
+## pink on the right, matching the rails): a rhythm that sells the speed.
+func _build_barrier_posts() -> void:
+	var half := Track.WIDTH * 0.5
+	var step := 5 if Graphics.high_quality else 8
+	var bodies := []
+	var caps := {-1.0: [], 1.0: []}
+	for i in range(0, track.count, step):
+		var j := (i + 1) % track.count
+		if (track.is_gap(i) and i != track.gap_end) or track.is_hole(i) \
+				or (track.in_tunnel(i) and track.in_tunnel(j)):
+			continue
+		var u := track.up_at(i)
+		var r := track.right(i)
+		var f := track.fwd(i)
+		for side in [-1.0, 1.0]:
+			var base: Vector3 = track.point(i) + r * (half + 0.16) * side
+			var h := Track.WALL_HEIGHT + 0.45
+			bodies.append(Transform3D(_scaled_basis(r, u, f, Vector3(0.3, h, 0.3)), base + u * (h * 0.5 - 0.05)))
+			caps[side].append(Transform3D(_scaled_basis(r, u, f, Vector3(0.46, 0.16, 0.46)), base + u * (h - 0.02)))
+	var post := BoxMesh.new()
+	_multimesh(post, bodies, _mat(Color(0.05, 0.055, 0.09), 0.85, 0.3))
+	_multimesh(BoxMesh.new(), caps[-1.0], _glow(Color(0.1, 0.9, 1.0), 3.2))
+	_multimesh(BoxMesh.new(), caps[1.0], _glow(Color(1.0, 0.3, 0.8), 3.2))
 
 
 # ----------------------------------------------------------- chevron boards --
