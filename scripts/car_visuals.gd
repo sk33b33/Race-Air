@@ -21,6 +21,14 @@ var _burst: GPUParticles3D
 var _was_boosting := false
 var _flame_col := Color(1.0, 0.5, 0.15)
 var _under_base := 2.2
+var _model_root: Node3D          ## the body (without the wheels): leans and dives
+var _model_base := Transform3D.IDENTITY
+var _lean_roll := 0.0
+var _lean_pitch := 0.0
+var _disc_mat: StandardMaterial3D
+var _disc_heat := 0.0            ## 0..1: brake discs glowing from hard braking / drifting
+var _glass_mat: StandardMaterial3D
+static var _glow_tex: GradientTexture2D
 var _boost_particles: Array[GPUParticles3D] = []
 var _exhaust_light: OmniLight3D
 var _trails: Array[LightTrail] = []   ## red tail-light streaks
@@ -189,6 +197,8 @@ func _build_body() -> void:
 	var mid: Vector3 = fit["mid"]
 	var target_mid := Vector3(0.0, _ground_y + _wheel_radius_vis, 0.0)
 	model_root.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * k), target_mid - mid * k)
+	_model_root = model_root
+	_model_base = model_root.transform
 	_recolor(model)
 	_rig_wheels(wheel_meshes)
 	_check_wheels_straight()
@@ -317,6 +327,24 @@ func _recolor(model: Node) -> void:
 	rims.albedo_color = Color(0.09, 0.09, 0.1)
 	rims.metallic = 0.9
 	rims.roughness = 0.25
+	# Windows: dark tinted glass that mirrors the neon city (it reflects the
+	# probe / SSR on High). Brake discs: a plain steel look that can glow.
+	_glass_mat = StandardMaterial3D.new()
+	_glass_mat.albedo_color = Color(0.025, 0.04, 0.075, 0.55)
+	_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glass_mat.metallic = 0.85
+	_glass_mat.metallic_specular = 0.9
+	_glass_mat.roughness = 0.03
+	_glass_mat.rim_enabled = true
+	_glass_mat.rim = 0.35
+	_glass_mat.rim_tint = 0.6
+	_disc_mat = StandardMaterial3D.new()
+	_disc_mat.albedo_color = Color(0.45, 0.45, 0.48)
+	_disc_mat.metallic = 1.0
+	_disc_mat.roughness = 0.3
+	_disc_mat.emission = Color(1.0, 0.28, 0.04)
+	var glass_names: Array = entry.get("glass", [])
+	var disc_names: Array = entry.get("discs", [])
 	var interior_re := RegEx.create_from_string(INTERIOR_REGEX)
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
@@ -336,6 +364,10 @@ func _recolor(model: Node) -> void:
 				m.set_surface_override_material(si, paint)
 			elif mname in entry["trim"]:
 				m.set_surface_override_material(si, trim)
+			elif mname in glass_names:
+				m.set_surface_override_material(si, _glass_mat)
+			elif mname in disc_names:
+				m.set_surface_override_material(si, _disc_mat)
 			elif mname in entry["rims"]:
 				_rim_surfaces.append([m, si])   # recoloured by apply_style()
 
@@ -617,6 +649,37 @@ func _build_boost_fx() -> void:
 	add_child(_exhaust_light)
 
 
+## Body lean and nose dive (the body moves, the wheels stay put) and the
+## brake discs heating up under hard braking and drifting.
+func _update_body_motion(delta: float, fwd_speed: float, speed: float) -> void:
+	var braking := car.in_throttle < -0.1 and fwd_speed > 4.0
+	var hot := braking or (car.in_drift and speed > 12.0 and car.wheels_on >= 2)
+	_disc_heat = clampf(_disc_heat + delta * (2.2 if hot else -0.45), 0.0, 1.0)
+	if _disc_mat != null:
+		_disc_mat.emission_enabled = _disc_heat > 0.02
+		_disc_mat.emission_energy_multiplier = _disc_heat * 1.3
+	if _model_root == null or (car.freeze and car.visual_velocity == Vector3.INF):
+		return
+	var grounded := car.wheels_on >= 2
+	var roll_t := 0.0
+	var pitch_t := 0.0
+	if grounded:
+		var sf := clampf(speed / 40.0, 0.0, 1.0)
+		# Lean out of the turn (more in a drift); dive under braking, squat
+		# a little when accelerating.
+		roll_t = car.in_steer * sf * 0.04 * (1.4 if car.in_drift else 1.0)
+		if braking:
+			pitch_t = -0.035 * clampf(fwd_speed / 20.0, 0.0, 1.0)
+		else:
+			pitch_t = clampf(car.in_throttle, 0.0, 1.0) * 0.016 * (1.0 - sf * 0.5)
+	var k := 1.0 - exp(-8.0 * delta)
+	_lean_roll = lerpf(_lean_roll, roll_t, k)
+	_lean_pitch = lerpf(_lean_pitch, pitch_t, k)
+	var b := Basis(Vector3.RIGHT, _lean_pitch) * Basis(Vector3.BACK, _lean_roll)
+	var pivot := Vector3(0.0, _ground_y + 0.35, 0.0)
+	_model_root.transform = Transform3D(b, pivot - b * pivot) * _model_base
+
+
 ## One-off effects when the boost lights: a flash, an expanding shock ring
 ## and the spark burst.
 func _boost_ignite() -> void:
@@ -736,10 +799,44 @@ func _build_trails() -> void:
 		_sonic_trails.append(t)
 
 
+## Soft additive glint that always faces the camera (headlight lenses).
+func _lens_glow(pos: Vector3, size: float) -> MeshInstance3D:
+	if _glow_tex == null:
+		_glow_tex = GradientTexture2D.new()
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
+		_glow_tex.gradient = g
+		_glow_tex.fill = GradientTexture2D.FILL_RADIAL
+		_glow_tex.fill_from = Vector2(0.5, 0.5)
+		_glow_tex.fill_to = Vector2(1.0, 0.5)
+		_glow_tex.width = 64
+		_glow_tex.height = 64
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_texture = _glow_tex
+	m.albedo_color = Color(1.0, 0.95, 0.82, 0.9)
+	q.material = m
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
 ## Headlight beams in the night air (all cars on High, yours on Low).
 func _build_lamp_fx() -> void:
+	var lamp: Vector3 = entry.get("lamp", Vector3(0.6, 0.62, -2.1))
+	# Bright lens glints on the headlights (on whenever car lights are on).
+	for side in [-1.0, 1.0]:
+		_fx_lights.append(_lens_glow(Vector3(side * (lamp.x - 0.03), _ground_y + lamp.y, lamp.z - 0.05), 0.2))
 	if Graphics.high_quality or car.is_human:
-		var lamp: Vector3 = entry.get("lamp", Vector3(0.6, 0.62, -2.1))
 		var cone := CylinderMesh.new()
 		cone.top_radius = 2.6
 		cone.bottom_radius = 0.1
@@ -879,6 +976,7 @@ func _process(delta: float) -> void:
 			w.rotation.y = lerp_angle(w.rotation.y, steer_angle, minf(1.0, 12.0 * delta))
 		_wheel_spin[i].rotation.x = _spin_angle
 
+	_update_body_motion(delta, fwd_speed, v.length())
 	var boosting := car.boosting
 	if boosting and not _was_boosting:
 		_boost_ignite()
