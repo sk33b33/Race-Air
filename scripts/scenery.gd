@@ -365,6 +365,8 @@ func set_start_lights(lit: int, go: bool) -> void:
 func _build_searchlights() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
+	if not world.theme["searchlights"]:
+		return
 	var count := 6 if Graphics.high_quality else 3
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/searchlight.gdshader")
@@ -490,14 +492,19 @@ func _build_antennas() -> void:
 
 ## A slow-drifting haze layer between the track and the city floor.
 func _build_haze() -> void:
+	var hz: Dictionary = world.theme["haze"]
+	if hz.is_empty():
+		return
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(3000, 3000)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/haze.gdshader")
+	if hz.has("color"):
+		mat.set_shader_parameter("color", hz["color"])
 	pm.material = mat
 	mi.mesh = pm
-	mi.position = Vector3(WorldBuilder.CENTER.x, -24.0, WorldBuilder.CENTER.z)
+	mi.position = Vector3(WorldBuilder.CENTER.x, hz.get("y", -24.0), WorldBuilder.CENTER.z)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 

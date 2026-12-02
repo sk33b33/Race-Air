@@ -8,7 +8,8 @@ extends Node3D
 const CENTER := Vector3(85, 0, -50)
 const FLOOR_Y := -40.0
 const CITY_INNER := 400.0   ## m from CENTER where the skyline starts (circuits stay inside)
-const ACCENTS := [Color(0.1, 0.85, 1.0), Color(1.0, 0.3, 0.75), Color(1.0, 0.65, 0.15), Color(0.5, 0.35, 1.0)]
+## Accent colours of the current theme (billboards, tower lights, spires...).
+static var ACCENTS: Array = [Color(0.1, 0.85, 1.0), Color(1.0, 0.3, 0.75), Color(1.0, 0.65, 0.15), Color(0.5, 0.35, 1.0)]
 
 var env: Environment
 var cam_attr: CameraAttributesPractical
@@ -18,17 +19,82 @@ var towers := []
 var _calm_nodes: Array[Node3D] = []   ## billboards / megastructures hidden in the garage menu
 var _tower_mat: ShaderMaterial   ## [position, size] of every skyline block (scenery adds screens/antennas)
 var moon: DirectionalLight3D
+var theme: Dictionary = {}
+var theme_id := -1
+var water_y := FLOOR_Y             ## height of the ground / water / cloud surface
+var _fixed_children := 0           ## WorldEnvironment + light: kept when the theme changes
+var _calm := false
 
 
 func build() -> void:
 	add_to_group("gfx")
 	_build_environment()
+	_fixed_children = get_child_count()
+	set_theme(0)
+
+
+## Switches the whole look (sky, light, fog, ground, buildings, extras) to
+## the theme of a track layout. Rebuilds the scenery that belongs to a
+## theme; does nothing if that theme is already applied.
+func set_theme(layout: int) -> void:
+	var id := clampi(layout, 0, WorldTheme.NAMES.size() - 1)
+	if id == theme_id:
+		return
+	theme_id = id
+	theme = WorldTheme.get_theme(id)
+	ACCENTS = theme["accents"]
+	water_y = theme["floor_y"]
+	for i in range(get_child_count() - 1, _fixed_children - 1, -1):
+		var c := get_child(i)
+		remove_child(c)
+		c.queue_free()
+	towers.clear()
+	_calm_nodes.clear()
+	_apply_theme_look()
 	_build_floor()
 	_build_city()
-	_build_billboards()
-	_build_megastructures()
+	if theme["city"]["billboards"]:
+		_build_billboards()
+	if theme["city"]["mega"]:
+		_build_megastructures()
+	if theme["extras"] == "docks":
+		_build_docks()
 	_build_reflection_probe()
 	apply_quality()
+	set_calm(_calm)
+
+
+## Sky, fog, ambient, tonemap and the sun / moon light for the theme.
+func _apply_theme_look() -> void:
+	var e: Dictionary = theme["env"]
+	for k in theme["sky"]:
+		sky_mat.set_shader_parameter(k, theme["sky"][k])
+	env.ambient_light_color = e["ambient"]
+	env.ambient_light_energy = e["ambient_energy"]
+	env.fog_light_color = e["fog_color"]
+	env.fog_density = e["fog_density"]
+	env.fog_height = e["fog_height"]
+	env.fog_height_density = e["fog_height_density"]
+	env.volumetric_fog_albedo = e["vol_albedo"]
+	env.volumetric_fog_emission = e["vol_emission"]
+	env.volumetric_fog_density = e["vol_density"]
+	env.tonemap_exposure = e["exposure"]
+	env.adjustment_saturation = e["saturation"]
+	env.adjustment_contrast = e["contrast"]
+	var l: Dictionary = theme["light"]
+	moon.light_color = l["color"]
+	moon.light_energy = l["energy"]
+	moon.light_volumetric_fog_energy = l["fog"]
+	if l.get("sun", false):
+		# The light comes from the sun's direction in the sky.
+		var sd: Vector3 = (theme["sky"]["sun_dir"] as Vector3).normalized()
+		moon.basis = Basis.looking_at(-sd, Vector3.UP)
+	else:
+		moon.rotation_degrees = l["rot"]
+	# The sky lighting must be re-captured for the new colours.
+	if env.sky != null:
+		env.sky.process_mode = Sky.PROCESS_MODE_QUALITY
+		env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL if Graphics.get_value("sky_motion") else Sky.PROCESS_MODE_QUALITY
 
 
 func _build_environment() -> void:
@@ -110,6 +176,7 @@ func _build_environment() -> void:
 ## spires are hidden, so the carousel is the centre piece. Everything comes
 ## back for races.
 func set_calm(on: bool) -> void:
+	_calm = on
 	for n in _calm_nodes:
 		if is_instance_valid(n):
 			n.visible = not on
@@ -153,10 +220,20 @@ func _build_floor() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(5000, 5000)
 	var fm := ShaderMaterial.new()
-	fm.shader = load("res://shaders/grid_floor.gdshader")
+	match theme["floor"]:
+		"clouds":
+			fm.shader = load("res://shaders/cloud_sea.gdshader")
+			var sd: Vector3 = theme["sky"]["sun_dir"]
+			fm.set_shader_parameter("sun_xz", Vector2(sd.x, sd.z))
+		"water":
+			fm.shader = load("res://shaders/water_floor.gdshader")
+			fm.set_shader_parameter("glint_a", ACCENTS[0])
+			fm.set_shader_parameter("glint_b", ACCENTS[1])
+		_:
+			fm.shader = load("res://shaders/grid_floor.gdshader")
 	pm.material = fm
 	floor_mi.mesh = pm
-	floor_mi.position = Vector3(CENTER.x, FLOOR_Y, CENTER.z)
+	floor_mi.position = Vector3(CENTER.x, water_y, CENTER.z)
 	floor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(floor_mi)
 
@@ -167,11 +244,12 @@ func _build_city() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	towers.clear()
-	for i in 220:
+	var cc: Dictionary = theme["city"]
+	for i in int(cc["count"]):
 		var ang := rng.randf() * TAU
-		var r := rng.randf_range(CITY_INNER, 1400.0)
+		var r := rng.randf_range(cc["r_min"], cc["r_max"])
 		var far := clampf((r - CITY_INNER) / 1000.0, 0.0, 1.0)
-		var h := rng.randf_range(30.0, 120.0) + far * rng.randf_range(40.0, 260.0)
+		var h := rng.randf_range(cc["h_min"], cc["h_max"]) + far * rng.randf_range(40.0, cc["far_h"])
 		var w := rng.randf_range(16.0, 42.0)
 		var d := w * rng.randf_range(0.7, 1.4)
 		var pos := Vector3(CENTER.x + cos(ang) * r, FLOOR_Y + h * 0.5, CENTER.z + sin(ang) * r)
@@ -185,17 +263,20 @@ func _build_city() -> void:
 			var twist := rng.randf_range(-0.35, 0.35) if rng.randf() < 0.4 else 0.0
 			towers.append([pos + Vector3(0, h * 0.5 + h2 * 0.5, 0), Vector3(w * 0.6, h2, d * 0.6), yaw + twist])
 		# A wide low podium under some of them: the city's lower floors.
-		if rng.randf() < 0.2 and w < 32.0:
+		if rng.randf() < float(cc["podium"]) and w < 32.0:
 			var ph := rng.randf_range(10.0, 18.0)
 			towers.append([Vector3(pos.x, FLOOR_Y + ph * 0.5, pos.z), Vector3(w * 1.8, ph, d * 1.8), yaw])
 	# Slender needle towers in the distance, taller than the rest.
-	for i in 16:
+	for i in int(cc["needles"]):
 		var ang := rng.randf() * TAU
-		var r := rng.randf_range(520.0, 1200.0)
+		var r := rng.randf_range(maxf(520.0, cc["r_min"]), 1200.0)
 		var h := rng.randf_range(230.0, 400.0)
 		var w := rng.randf_range(9.0, 15.0)
 		towers.append([Vector3(CENTER.x + cos(ang) * r, FLOOR_Y + h * 0.5, CENTER.z + sin(ang) * r),
 				Vector3(w, h, w * rng.randf_range(0.9, 1.3)), rng.randf_range(-0.8, 0.8)])
+
+	if theme["extras"] == "docks":
+		_add_warehouses(rng)
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -212,7 +293,12 @@ func _build_city() -> void:
 	mmi.multimesh = mm
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/tower.gdshader")
-	mat.set_shader_parameter("floor_y", FLOOR_Y)
+	var tw: Dictionary = theme["tower"]
+	mat.set_shader_parameter("floor_y", water_y)
+	mat.set_shader_parameter("facade_color", tw["facade"])
+	mat.set_shader_parameter("warm_color", tw["warm"])
+	mat.set_shader_parameter("lit_fraction", tw["lit"])
+	mat.set_shader_parameter("street_height", tw["street"])
 	_tower_mat = mat
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -493,6 +579,253 @@ func _build_megastructures() -> void:
 		tip.position = base + Vector3.UP * (h + 6.0)
 		add_child(tip)
 		_calm_nodes.append(tip)
+
+
+# --------------------------------------------------------------- docklands --
+# Chrome Docklands: quays of container stacks, warehouses, gantry cranes,
+# ships and dock lamps around the harbour. Quays sit at DOCK_R from the
+# centre in DOCK_N sectors; between them is open water with ships. A
+# sector's local frame: x along the quay, z toward the harbour centre.
+
+const DOCK_N := 5
+const DOCK_R := 540.0
+const CONTAINER_COLORS := [Color(0.34, 0.1, 0.07), Color(0.05, 0.22, 0.28), Color(0.4, 0.28, 0.05),
+		Color(0.1, 0.14, 0.2), Color(0.2, 0.25, 0.12), Color(0.3, 0.3, 0.33), Color(0.38, 0.14, 0.04)]
+
+
+func _dock_angle(k: int) -> float:
+	return TAU * k / DOCK_N + 0.3
+
+
+## Position in sector `a` at tangent offset t and radial offset q (positive
+## q = away from the harbour centre).
+func _dock_pos(a: float, t: float, q: float, y: float) -> Vector3:
+	var tan_dir := Vector3(-sin(a), 0.0, cos(a))
+	var rad_dir := Vector3(cos(a), 0.0, sin(a))
+	return Vector3(CENTER.x, y, CENTER.z) + rad_dir * (DOCK_R + q) + tan_dir * t
+
+
+func _dock_basis(a: float) -> Basis:
+	return Basis(Vector3.UP, -a - PI * 0.5)
+
+
+func _std(color: Color, metallic := 0.6, rough := 0.4) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.metallic = metallic
+	m.roughness = rough
+	return m
+
+
+func _emis(color: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = energy
+	return m
+
+
+func _dbox(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot := Basis.IDENTITY) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.material = mat
+	mi.mesh = bm
+	mi.transform = Transform3D(rot, pos)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## Low wide warehouses behind the container stacks (they use the same window
+## shader as the towers, so they get lit windows too).
+func _add_warehouses(rng: RandomNumberGenerator) -> void:
+	for k in DOCK_N:
+		var a := _dock_angle(k)
+		for i in 4:
+			var t := -95.0 + i * 64.0 + rng.randf_range(-8.0, 8.0)
+			var size := Vector3(rng.randf_range(48.0, 62.0), rng.randf_range(14.0, 24.0), rng.randf_range(34.0, 46.0))
+			var pos := _dock_pos(a, t, 112.0, water_y + 3.0 + size.y * 0.5)
+			towers.append([pos, size, -a - PI * 0.5])
+
+
+func _build_docks() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91
+	var top := water_y + 3.0
+	var slab_mat := _std(Color(0.035, 0.04, 0.05), 0.3, 0.55)
+	var cont_xf := []
+	var cont_col := []
+	var lamp_poles := []
+	var lamp_glows := []
+	for k in DOCK_N:
+		var a := _dock_angle(k)
+		var basis := _dock_basis(a)
+		var accent: Color = ACCENTS[k % ACCENTS.size()]
+		# Quay slab with a glowing edge on the harbour side.
+		var slab := _dbox(self, Vector3(200.0, 6.0, 130.0), _dock_pos(a, 0.0, 28.0, top - 3.0), slab_mat, basis)
+		_dbox(self, Vector3(200.0, 0.5, 0.9), _dock_pos(a, 0.0, -36.5, top + 0.15), _emis(accent, 2.0), basis)
+		# Container stacks.
+		for i in 7:
+			for j in 9:
+				if rng.randf() < 0.28:
+					continue
+				var levels := rng.randi_range(1, 4)
+				var col: Color = CONTAINER_COLORS[rng.randi() % CONTAINER_COLORS.size()]
+				for lv in levels:
+					var pos := _dock_pos(a, -80.0 + i * 26.5, -22.0 + j * 9.5, top + 2.9 + lv * 5.9)
+					cont_xf.append(Transform3D(basis * Basis.from_scale(Vector3(24.0, 5.8, 6.0)), pos))
+					cont_col.append(col.lerp(Color(0.12, 0.12, 0.14), rng.randf() * 0.35))
+		# Lamps along the harbour edge.
+		for i in 8:
+			var base := _dock_pos(a, -88.0 + i * 25.0, -33.0, top)
+			lamp_poles.append(Transform3D(Basis.from_scale(Vector3(1.0, 20.0, 1.0)), base + Vector3.UP * 10.0))
+			lamp_glows.append(Transform3D(Basis.from_scale(Vector3(1, 1, 1)), base + Vector3.UP * 20.5))
+		# Two gantry cranes on the quay edge, reaching over the water.
+		for ci in 2:
+			var cpos := _dock_pos(a, -48.0 + ci * 96.0, -42.0, top)
+			var crane := _make_crane(Transform3D(basis, cpos), ACCENTS[(k + ci) % ACCENTS.size()])
+			_calm_nodes.append(crane)
+	# Containers (one MultiMesh).
+	var cm := MultiMesh.new()
+	cm.transform_format = MultiMesh.TRANSFORM_3D
+	cm.use_colors = true
+	cm.mesh = BoxMesh.new()
+	cm.instance_count = cont_xf.size()
+	for i in cont_xf.size():
+		cm.set_instance_transform(i, cont_xf[i])
+		cm.set_instance_color(i, cont_col[i])
+	var cmi := MultiMeshInstance3D.new()
+	cmi.multimesh = cm
+	var cmat := StandardMaterial3D.new()
+	cmat.vertex_color_use_as_albedo = true
+	cmat.metallic = 0.45
+	cmat.roughness = 0.55
+	cmi.material_override = cmat
+	cmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(cmi)
+	# Lamp poles and their glow.
+	var pm := MultiMesh.new()
+	pm.transform_format = MultiMesh.TRANSFORM_3D
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.35
+	cyl.bottom_radius = 0.5
+	cyl.height = 1.0
+	cyl.radial_segments = 6
+	pm.mesh = cyl
+	pm.instance_count = lamp_poles.size()
+	for i in lamp_poles.size():
+		pm.set_instance_transform(i, lamp_poles[i])
+	var pmi := MultiMeshInstance3D.new()
+	pmi.multimesh = pm
+	pmi.material_override = _std(Color(0.12, 0.13, 0.16), 0.8, 0.4)
+	pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pmi)
+	var gq := QuadMesh.new()
+	gq.size = Vector2(30.0, 30.0)
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	gm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	gm.billboard_keep_scale = true
+	gm.albedo_texture = CarVisuals._glow_quad(1.0).material.albedo_texture
+	gm.albedo_color = Color(1.0, 0.58, 0.2, 1.0)
+	gq.material = gm
+	var gmm := MultiMesh.new()
+	gmm.transform_format = MultiMesh.TRANSFORM_3D
+	gmm.mesh = gq
+	gmm.instance_count = lamp_glows.size()
+	for i in lamp_glows.size():
+		gmm.set_instance_transform(i, lamp_glows[i])
+	var gmi := MultiMeshInstance3D.new()
+	gmi.multimesh = gmm
+	gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(gmi)
+	# Ships on the open water between the quays.
+	for k in DOCK_N:
+		var a := _dock_angle(k) + TAU / DOCK_N * 0.5
+		var r := rng.randf_range(600.0, 860.0)
+		var ship := _make_ship(Vector3(CENTER.x + cos(a) * r, water_y, CENTER.z + sin(a) * r), rng.randf_range(0.0, TAU), rng.randf_range(150.0, 210.0), rng)
+		_calm_nodes.append(ship)
+
+
+## A gantry (ship-to-shore) crane: four legs, a portal beam, a long boom that
+## reaches toward +z (over the water), a cab and warning lights. `accent`
+## colours its edge lights.
+func _make_crane(xf: Transform3D, accent: Color) -> Node3D:
+	var c := Node3D.new()
+	c.transform = xf
+	add_child(c)
+	var steel := _std(Color(0.13, 0.14, 0.18), 0.7, 0.4)
+	var strip := _emis(accent, 2.2)
+	for sx in [-12.0, 12.0]:
+		for sz in [-10.0, 10.0]:
+			_dbox(c, Vector3(2.4, 56.0, 2.4), Vector3(sx, 28.0, sz), steel)
+	_dbox(c, Vector3(30.0, 3.0, 26.0), Vector3(0, 57.0, 0), steel)
+	_dbox(c, Vector3(3.2, 3.2, 150.0), Vector3(0, 62.0, 40.0), steel)
+	_dbox(c, Vector3(3.0, 3.0, 62.0), Vector3(0, 62.0, -48.0), steel)
+	_dbox(c, Vector3(11.0, 9.0, 12.0), Vector3(0, 68.0, -14.0), steel)
+	_dbox(c, Vector3(6.0, 4.0, 6.0), Vector3(0, 59.0, 70.0), steel)
+	_dbox(c, Vector3(0.7, 0.7, 150.0), Vector3(0, 60.2, 40.0), strip)
+	for sx in [-12.0, 12.0]:
+		_dbox(c, Vector3(0.6, 52.0, 0.6), Vector3(sx * 1.05, 28.0, 10.8), strip)
+	var bmat := ShaderMaterial.new()
+	bmat.shader = load("res://shaders/beacon.gdshader")
+	bmat.set_shader_parameter("color", Color(1.0, 0.12, 0.1))
+	bmat.set_shader_parameter("rate", 0.6)
+	for pt in [Vector3(0, 64.5, 116.0), Vector3(0, 73.5, -14.0), Vector3(0, 64.5, -78.0)]:
+		var sm := SphereMesh.new()
+		sm.radius = 1.4
+		sm.height = 2.8
+		sm.radial_segments = 8
+		sm.rings = 4
+		sm.material = bmat
+		var mi := MeshInstance3D.new()
+		mi.mesh = sm
+		mi.position = pt
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		c.add_child(mi)
+	return c
+
+
+## A cargo ship: hull, bow, stern superstructure with lit windows, deck
+## containers and deck / navigation lights. Length along local x.
+func _make_ship(pos: Vector3, yaw: float, length: float, rng: RandomNumberGenerator) -> Node3D:
+	var s := Node3D.new()
+	s.position = pos
+	s.rotation.y = yaw
+	add_child(s)
+	var w := length * 0.17
+	var hull := _std(Color(0.05, 0.07, 0.1), 0.6, 0.45)
+	_dbox(s, Vector3(length, 16.0, w), Vector3(0, 5.0, 0), hull)
+	_dbox(s, Vector3(length + 0.6, 3.0, w + 0.6), Vector3(0, -1.0, 0), _std(Color(0.3, 0.07, 0.05), 0.3, 0.6))
+	_dbox(s, Vector3(w * 0.62, 16.0, w * 0.62), Vector3(length * 0.5, 5.0, 0), hull, Basis(Vector3.UP, PI * 0.25))
+	var sx := -length * 0.38
+	_dbox(s, Vector3(length * 0.14, 26.0, w * 0.85), Vector3(sx, 26.0, 0), _std(Color(0.55, 0.58, 0.62), 0.3, 0.5))
+	var win := _emis(Color(1.0, 0.82, 0.5), 2.0)
+	for row in 3:
+		var y := 20.0 + row * 7.0
+		for side in [-1.0, 1.0]:
+			_dbox(s, Vector3(length * 0.125, 1.3, 0.3), Vector3(sx, y, side * w * 0.43), win)
+		_dbox(s, Vector3(0.3, 1.3, w * 0.7), Vector3(sx + length * 0.07, y, 0), win)
+	for i in int(length / 13.0) - 2:
+		var x := -length * 0.26 + i * 13.0
+		if x > length * 0.42:
+			break
+		for row in 2:
+			var col: Color = CONTAINER_COLORS[rng.randi() % CONTAINER_COLORS.size()]
+			for lv in rng.randi_range(1, 3):
+				_dbox(s, Vector3(11.0, 5.5, 5.5), Vector3(x, 15.0 + lv * 5.6, (row - 0.5) * 7.0), _std(col, 0.4, 0.55))
+	var deck := _emis(Color(1.0, 0.6, 0.2), 2.2)
+	for i in int(length / 12.0):
+		var x := -length * 0.46 + i * 12.0
+		for side in [-1.0, 1.0]:
+			_dbox(s, Vector3(0.8, 0.8, 0.8), Vector3(x, 13.6, side * w * 0.5), deck)
+	_dbox(s, Vector3(1.4, 1.4, 1.4), Vector3(length * 0.44, 14.0, w * 0.34), _emis(Color(0.2, 1.0, 0.3), 3.0))
+	_dbox(s, Vector3(1.4, 1.4, 1.4), Vector3(length * 0.44, 14.0, -w * 0.34), _emis(Color(1.0, 0.15, 0.1), 3.0))
+	return s
 
 
 ## One large box-projected reflection probe over the circuit (High only),

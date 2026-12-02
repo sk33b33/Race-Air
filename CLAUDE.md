@@ -23,6 +23,8 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 - Tunnels (`Track.tunnels`) are closed pipes built by morphing the road+walls profile into a circle (`Track.tunnel_profile`); their surface is also the collision mesh.
 - The track supports loops and rolls: frames come from `Track._build_frames` (parallel transport in the loop, per-control-point roll, heartline offset). Cars use surface gravity while in contact (`Car._integrate_forces`).
 
+- Per-track worlds: `WorldTheme.get_theme(layout)` (sky, fog, light, floor, city, extras) is applied by `WorldBuilder.set_theme(layout)` (Neon City / Sunset Highlands / Chrome Docklands). `main._build_track` and the garage track picker call it; scenery reads `world.theme` for searchlights and haze. New layouts need a theme entry.
+
 ## Validate every change
 ```bash
 godot --headless --path . --import                 # refresh class cache after adding class_name scripts

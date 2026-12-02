@@ -123,6 +123,7 @@ func _ready() -> void:
 		showroom.apply_style(showroom.selected)
 		garage.show_car(showroom.selected))
 	garage.graphics_changed.connect(_on_graphics_changed)
+	garage.track_previewed.connect(func(i: int): world.set_theme(i))
 	garage.effects_changed.connect(func(on: bool): camera.reduced_effects = not on)
 	showroom.selected_changed.connect(_on_showroom_selected)
 	touch = TouchControls.new()
@@ -376,6 +377,7 @@ func _to_garage() -> void:
 	camera.reduced_effects = not Profile.camera_fx
 	showroom.visible = true
 	_set_garage_backdrop(true)
+	world.set_theme(Profile.track)
 	sound.music("menu")
 	showroom.activate(camera, Profile.car_index)
 	garage.show_garage(Profile.car_index)
@@ -625,6 +627,7 @@ func _build_track(layout: int) -> void:
 		remove_child(scenery)
 		scenery.queue_free()
 	Track.layout = layout
+	world.set_theme(layout)
 	track = Track.new()
 	add_child(track)
 	track.build()
@@ -643,7 +646,7 @@ func _build_track(layout: int) -> void:
 
 func start_match(p: int, l: int, all_ai := false) -> void:
 	_clear_cars()
-	if track.layout_id != _wanted_layout():
+	if track.layout_id != _wanted_layout() or world.theme_id != track.layout_id:
 		_build_track(_wanted_layout())
 	num_players = 1 if match_mode in ["trial", "tutorial"] else clampi(p, 3, 4)
 	if match_mode == "tutorial":

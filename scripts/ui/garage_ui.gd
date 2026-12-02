@@ -11,6 +11,7 @@ signal nudge(direction: int)
 signal paint_picked(color: Color)
 signal style_picked(kind: String, index: int)
 signal graphics_changed
+signal track_previewed(index: int)
 signal effects_changed(enabled: bool)
 signal customize_controls
 signal customize_keys
@@ -306,6 +307,7 @@ func _build_race_page() -> Control:
 	_race_rows["track"] = Neon.segmented(Track.LAYOUT_NAMES, 0, Neon.AMBER, func(i: int):
 		Profile.track = i
 		Profile.save_profile()
+		track_previewed.emit(i)
 		refresh())
 	v.add_child(_race_rows["track"])
 	_track_tag = Neon.label("", 14, Neon.TEXT, false)

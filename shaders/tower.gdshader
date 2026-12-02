@@ -11,6 +11,7 @@ uniform vec3 facade_color : source_color = vec3(0.025, 0.03, 0.055);
 uniform vec2 window_size = vec2(3.0, 4.0);   // metres per window cell (width, height)
 uniform float lit_fraction : hint_range(0.0, 1.0) = 0.33;
 uniform float window_energy = 2.2;
+uniform vec3 warm_color : source_color = vec3(1.0, 0.78, 0.5);   // colour of most lit windows
 uniform float room_depth = 1.2;              // fake room depth, in window widths (interior mapping)
 group_uniforms menu;
 uniform float dim : hint_range(0.0, 1.0) = 1.0;   // 1 = normal; lower dims the whole skyline (garage menu)
@@ -74,7 +75,7 @@ void fragment() {
 	// Street level: shopfronts and lobbies are mostly lit.
 	float street = 1.0 - smoothstep(0.0, street_height, world_pos.y - floor_y);
 	float lit = step(1.0 - lit_fraction - street * 0.5, rnd);
-	vec3 warm = vec3(1.0, 0.78, 0.5);
+	vec3 warm = warm_color;
 	vec3 win_col = mix(warm, custom.rgb, step(0.75, hash12(cell + 3.7)));
 	// View ray in the facade's frame: along the face, up, into the building.
 	vec3 dir = normalize(world_pos - CAMERA_POSITION_WORLD);

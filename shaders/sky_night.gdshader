@@ -12,8 +12,15 @@ uniform float star_brightness = 3.0;
 group_uniforms nebula;
 uniform vec3 nebula_a : source_color = vec3(0.25, 0.05, 0.45);
 uniform vec3 nebula_b : source_color = vec3(0.02, 0.25, 0.45);
+group_uniforms sun;
+uniform float sun_strength = 0.0;            // 0 = no sun (night themes)
+uniform vec3 sun_dir = vec3(-0.88, 0.09, -0.4);
+uniform vec3 sun_color : source_color = vec3(1.0, 0.78, 0.45);
+uniform float sun_size = 0.05;               // angular radius of the disc (radians)
 group_uniforms clouds;
-uniform float cloud_strength : hint_range(0.0, 1.0) = 0.55;   // low cloud bank lit from below by the city
+uniform float cloud_strength : hint_range(0.0, 1.0) = 0.55;   // low cloud bank lit from below
+uniform vec3 cloud_color : source_color = vec3(0.615, 0.148, 0.715);   // colour of the cloud undersides
+uniform float cloud_top : hint_range(0.1, 1.0) = 0.42;         // how high the bank reaches (1 = overhead)
 group_uniforms aurora;
 uniform vec3 aurora_a : source_color = vec3(0.1, 0.9, 0.7);
 uniform vec3 aurora_b : source_color = vec3(0.7, 0.2, 1.0);
@@ -61,6 +68,16 @@ void sky() {
 	vec3 col = mix(horizon_color, top_color, smoothstep(-0.05, 0.55, h));
 	col += glow_color * exp(-abs(h) * 12.0) * 0.6;
 
+	// Sun: a hot disc with a soft halo and a wide warm glow along the horizon.
+	if (sun_strength > 0.0) {
+		vec3 sd = normalize(sun_dir);
+		float ang = acos(clamp(dot(d, sd), -1.0, 1.0));
+		float disc = smoothstep(sun_size, sun_size * 0.8, ang);
+		float halo = exp(-pow(ang / (sun_size * 3.2), 2.0));
+		float wide = exp(-ang * 2.4);
+		col += sun_color * (disc * 7.0 + halo * 1.1 + wide * 0.45) * sun_strength;
+	}
+
 	if (h > -0.02) {
 		// Nebula band: domain-warped noise, strongest mid-sky.
 		float n = fbm(d * 3.0 + vec3(0.0, 0.0, fbm(d * 2.0)));
@@ -84,12 +101,16 @@ void sky() {
 	// Low cloud bank: stretched noise near the horizon, lit from below by the
 	// city's glow (bright underside near the horizon, darker higher up). It
 	// drifts slowly in the visible sky; the lighting capture sees it still.
-	if (h > 0.0 && h < 0.42) {
+	if (h > 0.0 && h < cloud_top) {
 		float drift = (animate && !AT_CUBEMAP_PASS) ? TIME * 0.01 : 0.0;
 		float cn = fbm(vec3(d.x * 5.0 + drift, d.y * 18.0, d.z * 5.0 - drift * 0.6));
-		float cl = smoothstep(0.5, 0.78, cn) * smoothstep(0.01, 0.07, h) * (1.0 - smoothstep(0.16, 0.42, h));
-		vec3 under = glow_color * 0.9 + vec3(0.12, 0.04, 0.22);
-		col = mix(col, under * (0.18 + 1.1 * exp(-h * 8.0)), cl * cloud_strength);
+		float cl = smoothstep(0.5, 0.78, cn) * smoothstep(0.01, 0.07, h) * (1.0 - smoothstep(cloud_top * 0.38, cloud_top, h));
+		vec3 under = cloud_color;
+		if (sun_strength > 0.0) {
+			// Clouds near the sun catch its light.
+			under += sun_color * sun_strength * pow(max(dot(d, normalize(sun_dir)), 0.0), 6.0) * 1.6;
+		}
+		col = mix(col, under * (0.18 + 1.1 * exp(-h * (cloud_top > 0.5 ? 3.0 : 8.0))), cl * cloud_strength);
 	}
 
 	// Aurora: hanging curtains high in the sky that slowly sway. Animated
