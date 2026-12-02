@@ -23,10 +23,6 @@ static func jump(is_double: bool) -> void:
 	pulse(25, 0.35 if is_double else 0.2)
 
 
-static func boost_start() -> void:
-	pulse(60, 0.45)
-
-
 static func boost_pad() -> void:
 	pulse(45, 0.5)
 

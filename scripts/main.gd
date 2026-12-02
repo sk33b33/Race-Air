@@ -866,7 +866,6 @@ func _on_lap_done(lap_time: float) -> void:
 		ghost.finish_lap(lap_time, t, human.model_index)
 
 
-var _hap_was_boosting := false
 var _hap_sonic := false
 var _hap_prev_vel := Vector3.ZERO
 var _hap_cool := 0.0
@@ -906,21 +905,16 @@ func _finish_achievements() -> void:
 		Achievements.unlock("podium_5")
 
 
-## Vibration for boost starts and hard knocks (landings / jumps / pads use
-## the car's signals).
+## Vibration for hard knocks (landings / jumps / pads use the car's signals).
 func _haptics_tick(dt: float) -> void:
 	if human.controller is not PlayerController:
 		_hap_prev_vel = human.linear_velocity
 		return
-	if human.boosting and not _hap_was_boosting:
-		Haptics.boost_start()
-		camera.shake(0.14)
+	# Boosting itself never vibrates or shakes; only the sonic crack (sound).
 	var sonic := human.linear_velocity.length() >= human.supersonic_speed
 	if sonic and not _hap_sonic:
 		Sound.sfx("supersonic", null, -6.0)
-		Haptics.pulse(40, 0.4)
 	_hap_sonic = sonic
-	_hap_was_boosting = human.boosting
 	_hap_cool = maxf(0.0, _hap_cool - dt)
 	var dv := (human.linear_velocity - _hap_prev_vel).length()
 	if dv > 10.0 and _hap_cool <= 0.0 and human.get_contact_count() > 0:

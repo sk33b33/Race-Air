@@ -33,9 +33,7 @@ func _process(delta: float) -> void:
 	var target := 0.0 if reduced else clampf((speed - 30.0) / 30.0, 0.0, 1.0)
 	_amount = lerpf(_amount, target, 1.0 - exp(-5.0 * delta))
 	_boost = lerpf(_boost, 1.0 if boosting and not reduced else 0.0, 1.0 - exp(-8.0 * delta))
-	# A short surge of edge glow and colour split when the boost lights.
-	if boosting and not _was_boosting and not reduced:
-		_kick = 1.0
+	# (No ignition surge: boosting must not jolt the picture.)
 	_was_boosting = boosting
 	_kick = maxf(0.0, _kick - delta * 3.0)
 	_mat.set_shader_parameter("kick", _kick)

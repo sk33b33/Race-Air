@@ -93,10 +93,9 @@ func _process(delta: float) -> void:
 	if look_back:
 		look_ahead = -6.0
 	look_at(_smooth_pos + _dir * look_ahead + _up * 0.9, _up)
-	# Boost adds a faint constant rumble on top of event shake.
-	var rumble := 0.04 if target.boosting and not reduced_effects else 0.0
+	# Boosting no longer shakes the camera (only jumps, landings and hits do).
 	_trauma = maxf(0.0, _trauma - delta * 1.6)
-	var amp := _trauma * _trauma + rumble
+	var amp := _trauma * _trauma
 	if amp > 0.0:
 		_shake_t += delta * 30.0
 		var n := Vector3(sin(_shake_t * 1.3), sin(_shake_t * 1.7 + 1.0), sin(_shake_t * 2.1 + 2.0))
