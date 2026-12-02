@@ -14,7 +14,9 @@ var env: Environment
 var cam_attr: CameraAttributesPractical
 var probe: ReflectionProbe
 var sky_mat: ShaderMaterial
-var towers := []   ## [position, size] of every skyline block (scenery adds screens/antennas)
+var towers := []
+var _calm_nodes: Array[Node3D] = []   ## billboards / megastructures hidden in the garage menu
+var _tower_mat: ShaderMaterial   ## [position, size] of every skyline block (scenery adds screens/antennas)
 var moon: DirectionalLight3D
 
 
@@ -102,6 +104,17 @@ func _build_environment() -> void:
 	moon.directional_shadow_max_distance = 140.0
 	moon.light_volumetric_fog_energy = 0.4
 	add_child(moon)
+
+
+## Garage menu backdrop: the skyline is dimmed and the billboards and giant
+## spires are hidden, so the carousel is the centre piece. Everything comes
+## back for races.
+func set_calm(on: bool) -> void:
+	for n in _calm_nodes:
+		if is_instance_valid(n):
+			n.visible = not on
+	if _tower_mat != null:
+		_tower_mat.set_shader_parameter("dim", 0.2 if on else 1.0)
 
 
 ## Kept for older callers.
@@ -200,6 +213,7 @@ func _build_city() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/tower.gdshader")
 	mat.set_shader_parameter("floor_y", FLOOR_Y)
+	_tower_mat = mat
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
@@ -361,6 +375,7 @@ func _build_billboards() -> void:
 		root.position = s[1]
 		root.rotation_degrees.y = s[2]
 		add_child(root)
+		_calm_nodes.append(root)
 		var panel := MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(70, 16)
@@ -445,6 +460,7 @@ func _build_megastructures() -> void:
 		spire.position = base + Vector3.UP * h * 0.5
 		spire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(spire)
+		_calm_nodes.append(spire)
 		var accent: Color = ACCENTS[i % ACCENTS.size()]
 		for k in rng.randi_range(2, 4):
 			var t := rng.randf_range(0.25, 0.9)
@@ -465,6 +481,7 @@ func _build_megastructures() -> void:
 			band.position = base + Vector3.UP * h * t
 			band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(band)
+			_calm_nodes.append(band)
 		var tip := MeshInstance3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = 8.0
@@ -475,6 +492,7 @@ func _build_megastructures() -> void:
 		tip.mesh = sm
 		tip.position = base + Vector3.UP * (h + 6.0)
 		add_child(tip)
+		_calm_nodes.append(tip)
 
 
 ## One large box-projected reflection probe over the circuit (High only),

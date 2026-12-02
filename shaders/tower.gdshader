@@ -12,6 +12,8 @@ uniform vec2 window_size = vec2(3.0, 4.0);   // metres per window cell (width, h
 uniform float lit_fraction : hint_range(0.0, 1.0) = 0.33;
 uniform float window_energy = 2.2;
 uniform float room_depth = 1.2;              // fake room depth, in window widths (interior mapping)
+group_uniforms menu;
+uniform float dim : hint_range(0.0, 1.0) = 1.0;   // 1 = normal; lower dims the whole skyline (garage menu)
 group_uniforms street;
 uniform float floor_y = -40.0;               // height of the city floor
 uniform float street_height = 24.0;          // metres of lit shopfronts / glow above the floor
@@ -113,6 +115,6 @@ void fragment() {
 	ROUGHNESS = mix(0.25, 0.05, frame);       // window glass is glossier than the frame
 	// A soft glow where the tower meets the street.
 	float base_glow = pow(street, 2.0) * is_side * (0.5 + 0.5 * sin(horiz * 0.35 + custom.a * 20.0));
-	EMISSION = interior * frame * is_side * window_energy
-			+ custom.rgb * (seam * 1.5 + crown * 3.0 + band * 2.2 + base_glow * 0.9);
+	EMISSION = (interior * frame * is_side * window_energy
+			+ custom.rgb * (seam * 1.5 + crown * 3.0 + band * 2.2 + base_glow * 0.9)) * dim;
 }

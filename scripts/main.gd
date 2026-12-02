@@ -348,6 +348,17 @@ func _on_restart() -> void:
 	start_match(num_players, laps, human == null and _is_test())
 
 
+## The garage shows only the carousel against a calm, dimmed skyline: the
+## race track, its scenery, the billboards and the giant spires are hidden.
+func _set_garage_backdrop(on: bool) -> void:
+	if track != null:
+		track.visible = not on
+	if scenery != null:
+		scenery.visible = not on
+	if world != null:
+		world.set_calm(on)
+
+
 func _to_garage() -> void:
 	Championship.stop()
 	if match_mode == "tutorial":
@@ -364,6 +375,7 @@ func _to_garage() -> void:
 	touch.hide_controls()
 	camera.reduced_effects = not Profile.camera_fx
 	showroom.visible = true
+	_set_garage_backdrop(true)
 	sound.music("menu")
 	showroom.activate(camera, Profile.car_index)
 	garage.show_garage(Profile.car_index)
@@ -638,6 +650,7 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 		l = 99
 		tutorial = Tutorial.new()
 		_tutorial_end = -1.0
+	_set_garage_backdrop(false)
 	_lap_times = []
 	_new_best = false
 	_lap_done_on_finish = false

@@ -77,6 +77,7 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 ## Title screen and garage
 - **Touch to enter:** the title screen shows the Race Air key art (`assets/ui/title.png`) and waits for any tap, click, key or pad button.
 - **Logo in the city:** the building ad screens cycle between the RACE AIR logo (`assets/ui/logo.png`) and animated patterns, and the big floating sign shows the logo.
+- **Calm backdrop:** in the garage the race track, its scenery, the billboards and the giant spires are hidden and the skyline is dimmed, so the carousel is the centre piece. They all return for races.
 - **Showroom carousel:** all four cars sit on a floating neon turntable. **Swipe or drag** left/right to spin it. It keeps its momentum, friction slows it, and once it's slow enough the nearest car glides into the centre and locks. ◀ ▶, the arrow keys or the d-pad step one car at a time.
 - **Tabs** (translucent neon tiles):
   - **SHOWROOM** shows the car's name and performance tiles: top speed, acceleration, handling, boost and air control. The cars differ slightly but are balanced.
