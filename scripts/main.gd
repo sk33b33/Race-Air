@@ -215,6 +215,8 @@ func _ready() -> void:
 			_shot_at = arg.substr(10)
 		elif arg == "--touch":
 			Profile.touch_mode = "on"   # force on-screen controls (screenshots on desktop)
+		elif arg == "--arrows":
+			Profile.steer_style = "arrows"
 	if _shot_path != "":
 		# Screenshot runs on a software renderer: render fewer frames by letting
 		# physics catch up in bigger chunks (does not change the simulation).

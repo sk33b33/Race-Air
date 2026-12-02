@@ -7,6 +7,9 @@ extends CanvasLayer
 ## it, "+ ADD BUTTON" to bring back removed / extra buttons. Layouts are
 ## stored in the Profile as fractions of the screen.
 ##
+## Steering style (☰ → Controls): joystick, or two left / right arrow buttons
+## that replace it (`Profile.steer_style`).
+##
 ## Joystick: left/right steers; up accelerates (and noses down in the air);
 ## down brakes / reverses (and noses up in the air). X = air roll left;
 ## AR (addable) is free air roll: hold it and move the stick to roll.
@@ -15,6 +18,10 @@ signal edit_finished
 
 const DEFS := {
 	"stick": {"label": "", "kind": "stick", "color": Neon.CYAN, "size": 112.0, "hint": "STEER / DRIVE"},
+	"arrow_l": {"label": "", "action": "steer_left", "arrow": -1, "color": Neon.CYAN, "size": 54.0, "hint": "STEER LEFT"},
+	"arrow_r": {"label": "", "action": "steer_right", "arrow": 1, "color": Neon.CYAN, "size": 54.0, "hint": "STEER RIGHT"},
+	"gas": {"label": "GO", "action": "accelerate", "color": Neon.LIME, "size": 40.0, "hint": "ACCELERATE (ARROWS STYLE)"},
+	"brake": {"label": "BR", "action": "brake", "color": Color(1, 0.35, 0.35), "size": 36.0, "hint": "BRAKE / REVERSE (ARROWS STYLE)"},
 	"y": {"label": "Y", "action": "look_back", "color": Neon.LIME, "size": 46.0, "hint": "LOOK BACK"},
 	"x": {"label": "X", "action": "air_roll_left", "color": Neon.CYAN, "size": 46.0, "hint": "AIR ROLL LEFT"},
 	"b": {"label": "B", "action": "jump", "color": Neon.PINK, "size": 46.0, "hint": "JUMP"},
@@ -65,7 +72,38 @@ func _ready() -> void:
 	add_child(_canvas)
 	_build_toolbar()
 	layout = Profile.touch_layout.duplicate(true) if not Profile.touch_layout.is_empty() else DEFAULT_LAYOUT.duplicate(true)
+	_sync_style()
 	visible = false
+
+
+## Swaps the joystick for the arrow buttons (or back) to match the setting.
+func _sync_style() -> void:
+	var arrows := Profile.steer_style == "arrows"
+	var stick := _find("stick")
+	if arrows and not stick.is_empty():
+		var x: float = stick["x"]
+		var y: float = stick["y"]
+		_remove("stick")
+		layout.append({"id": "arrow_l", "x": maxf(x - 0.065, 0.05), "y": y + 0.03})
+		layout.append({"id": "arrow_r", "x": x + 0.065, "y": y + 0.03})
+		layout.append({"id": "gas", "x": x + 0.2, "y": y - 0.1})
+		layout.append({"id": "brake", "x": x + 0.2, "y": y + 0.03})
+	elif not arrows and (not _find("arrow_l").is_empty() or not _find("arrow_r").is_empty()):
+		_remove("gas")
+		_remove("brake")
+		var xs := 0.0
+		var ys := 0.0
+		var n := 0
+		for id in ["arrow_l", "arrow_r"]:
+			var it := _find(id)
+			if not it.is_empty():
+				xs += it["x"]
+				ys += it["y"]
+				n += 1
+				_remove(id)
+		if _find("stick").is_empty():
+			layout.append({"id": "stick", "x": xs / n, "y": ys / n - 0.03})
+	_canvas.queue_redraw()
 
 
 ## Should touch controls show in races? "auto" = only on touchscreens.
@@ -80,6 +118,7 @@ static func enabled() -> bool:
 
 func show_for_race() -> void:
 	editing = false
+	_sync_style()
 	_toolbar.visible = false
 	visible = enabled()
 	_canvas.queue_redraw()
@@ -158,6 +197,11 @@ func _draw_controls() -> void:
 			var knob := p + (_stick_vec * r if not editing else Vector2.ZERO)
 			_canvas.draw_circle(knob, r * 0.42, Color(c, 0.35 if not pressed else 0.6))
 			_canvas.draw_arc(knob, r * 0.42, 0, TAU, 32, Color(c, 0.9), 2.0 * s, true)
+		elif def.has("arrow"):
+			var d: float = def["arrow"]
+			var q := r * 0.42
+			_canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(d * q, 0), p + Vector2(-d * q * 0.7, -q), p + Vector2(-d * q * 0.7, q)]),
+					Color(c, 0.95 if pressed else 0.7))
 		else:
 			var fs := int(r * 0.8)
 			var label: String = def["label"]
@@ -290,6 +334,7 @@ func _release_all() -> void:
 
 func start_edit() -> void:
 	_release_all()
+	_sync_style()
 	editing = true
 	_selected = ""
 	_press = {}
@@ -424,9 +469,12 @@ func _open_add() -> void:
 	for c in _add_list.get_children():
 		c.queue_free()
 	var any := false
+	var arrows := Profile.steer_style == "arrows"
 	for id in DEFS:
 		if not _find(id).is_empty():
 			continue
+		if id == "stick" and arrows or (id.begins_with("arrow") or id in ["gas", "brake"]) and not arrows:
+			continue   # the other steering style: change it in the menu
 		any = true
 		var def: Dictionary = DEFS[id]
 		var text: String = def["hint"] if def["label"] == "" else "%s  ·  %s" % [def["label"], def["hint"]]

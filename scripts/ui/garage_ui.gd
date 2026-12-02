@@ -964,6 +964,7 @@ func refresh() -> void:
 		ach.append("%s  %s\n      %s%s" % ["✓" if done else "○", a["name"], a["desc"], ("  ·  " + String(a["reward"])) if a["reward"] != "" else ""])
 	(_menu_pages["achievements"] as Label).text = "%d / %d earned\n\n" % [Achievements.count_done(), Achievements.LIST.size()] + "\n".join(ach)
 	Neon.set_segmented(_menu_pages["touch_mode"], maxi(0, ["auto", "on", "off"].find(Profile.touch_mode)))
+	Neon.set_segmented(_menu_pages["steer_style"], 1 if Profile.steer_style == "arrows" else 0)
 	_sync_gfx_rows()
 	_sync_cam_rows()
 	Neon.set_slider(_menu_pages["vibration"], Profile.vibration)

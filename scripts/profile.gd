@@ -31,6 +31,7 @@ static var cam_height := 2.7          ## chase camera height above the car (m)
 static var cam_fov := 74.0            ## base field of view (degrees)
 static var camera_fx := true          ## shake, speed lines, FOV kick
 static var sfx_volume := 0.9          ## 0..1
+static var steer_style := "stick"    ## touch steering: stick (joystick) / arrows (left + right buttons)
 static var touch_mode := "auto"      ## on-screen controls: auto (touchscreens) / on / off
 static var touch_layout := []         ## [{id, x, y}] screen fractions; empty = default
 static var key_bindings := {}         ## action -> {k0, k1, p} rebinds (see InputSetup); empty = defaults
@@ -71,6 +72,7 @@ static func load_profile() -> void:
 	move_deadzone = clampf(cfg.get_value("controls", "move_deadzone", move_deadzone), 0.0, 0.6)
 	flip_deadzone = clampf(cfg.get_value("controls", "flip_deadzone", flip_deadzone), 0.1, 0.95)
 	touch_mode = cfg.get_value("controls", "touch_mode", touch_mode)
+	steer_style = cfg.get_value("controls", "steer_style", steer_style)
 	music_volume = clampf(cfg.get_value("audio", "music", music_volume), 0.0, 1.0)
 	sfx_volume = clampf(cfg.get_value("audio", "sfx", sfx_volume), 0.0, 1.0)
 	touch_layout = cfg.get_value("controls", "touch_layout", touch_layout)
@@ -109,6 +111,7 @@ static func save_profile() -> void:
 	cfg.set_value("controls", "move_deadzone", move_deadzone)
 	cfg.set_value("controls", "flip_deadzone", flip_deadzone)
 	cfg.set_value("controls", "touch_mode", touch_mode)
+	cfg.set_value("controls", "steer_style", steer_style)
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("controls", "touch_layout", touch_layout)
