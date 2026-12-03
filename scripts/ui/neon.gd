@@ -12,6 +12,54 @@ const VIOLET := Color(0.6, 0.4, 1.0)
 const INK := Color(0.02, 0.025, 0.07)
 const TEXT := Color(0.88, 0.93, 1.0)
 const DIM := Color(0.6, 0.65, 0.8)
+## Neutral translucent grey used by tabs, menu rows and section cards.
+const GREY := Color(0.8, 0.83, 0.9)
+
+
+## Translucent grey glass (no colour tint, no glow). `strength` brightens
+## it for hover / selected states.
+static func grey_style(strength := 0.0, radius := 12, margin := 14, dense := false) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	# Dense = panels that hold text over the 3D scene: darker and more opaque.
+	sb.bg_color = Color(0.13, 0.14, 0.17, 0.84) if dense else Color(0.24, 0.25, 0.3, 0.5 + strength * 0.3)
+	if dense:
+		sb.bg_color = sb.bg_color.lerp(Color(0.45, 0.47, 0.53, 0.9), strength * 0.5)
+	sb.border_color = Color(1, 1, 1, 0.18 + strength * 0.5)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(radius)
+	sb.anti_aliasing = true
+	sb.set_content_margin_all(margin)
+	return sb
+
+
+## Grey tab button with a small icon on the left. Toggle it for tabs.
+static func tab_button(text: String, icon_kind: String, size := 18, min_size := Vector2(176, 56)) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = min_size
+	b.add_theme_font_size_override("font_size", size)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, Color(0.9, 0.93, 1.0) if c == "font_color" else Color.WHITE)
+	var normal := grey_style(0.0, 12, 8)
+	var hover := grey_style(0.25, 12, 8)
+	var on := grey_style(0.55, 12, 8)
+	on.border_width_bottom = 3
+	for sb in [normal, hover, on]:
+		sb.content_margin_left = 40
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", on)
+	b.add_theme_stylebox_override("hover_pressed", on)
+	b.add_theme_stylebox_override("focus", hover)
+	var ic := NeonIcon.make(icon_kind, 24.0)
+	ic.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	ic.offset_left = 12
+	ic.offset_right = 36
+	ic.offset_top = -12
+	ic.offset_bottom = 12
+	b.add_child(ic)
+	b.pressed.connect(func(): Sound.ui("click"))
+	return b
 
 
 ## Translucent glass panel tinted with `color`, glowing border.
@@ -141,23 +189,22 @@ static func _knob() -> Texture2D:
 
 
 ## Section card: tinted glass with an accent bar, icon glyph and title.
-static func card(title: String, icon: String, color: Color) -> VBoxContainer:
-	var p := panel(color, 0.06, 12, 6)
-	var sb: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
-	sb.border_width_left = 4
-	sb.set_content_margin_all(14)
-	p.add_theme_stylebox_override("panel", sb)
+static func card(title: String, icon: String, _color: Color) -> VBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", grey_style(0.0, 12, 14, true))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	p.add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
-	var ic := label(icon, 20, color)
-	head.add_child(ic)
-	head.add_child(label(title, 17, color))
+	if icon in NeonIcon.KINDS:
+		head.add_child(NeonIcon.make(icon, 22.0))
+	else:
+		head.add_child(label(icon, 20, TEXT, false))
+	head.add_child(label(title, 17, TEXT, false))
 	v.add_child(head)
 	var line := ColorRect.new()
-	line.color = Color(color, 0.35)
+	line.color = Color(1, 1, 1, 0.14)
 	line.custom_minimum_size = Vector2(0, 1)
 	v.add_child(line)
 	# Return the inner box; the card itself is its parent.

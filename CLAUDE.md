@@ -9,6 +9,7 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 - Expensive rendering features must respect the settings in `Graphics` (LOW preset must stay playable on weak phones). Add a key to `Graphics.PRESETS`, read it with `Graphics.get_value`, and react in an `apply_graphics()` method on a node in the "gfx" group so it changes live. `Graphics.high_quality` (= "detail") is for things decided at build time. Glass shaders keep a `NO_REFRACTION` variant (no screen-texture read).
 - Shaders: expose tunables as `uniform`s with `group_uniforms` and hints; comment non-obvious maths.
 - The race manager (`main.gd`) owns progress, places and respawns. The HUD (`hud.gd`) only displays state.
+- Menu tabs, side-menu rows and section cards use the neutral translucent grey from `Neon.grey_style` / `Neon.tab_button` / `Neon.card`, with a small vector icon from `NeonIcon` (add a kind there; no font glyphs). Keep colour for in-game state, not chrome.
 - Flow: title (`ui/title_screen.gd`) → garage (`showroom.gd` 3D carousel + `ui/garage_ui.gd`) → race → back to garage. UI pieces emit signals; `main.gd` wires them. New UI uses the `Neon` helpers in `ui/neon.gd` for a consistent look (`card`, `switch_row`, `segmented`, `slider_row` for settings).
 - Tuning lives in `@export` vars, not scattered magic numbers.
 - Physics runs at 120 Hz. Car forces and velocity changes happen in `Car._integrate_forces`.

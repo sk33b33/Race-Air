@@ -18,7 +18,8 @@ signal customize_keys
 signal tutorial_requested
 
 const TABS := ["SHOWROOM", "CAR SETUP", "UPGRADES", "RACE"]
-const TAB_COLORS := [Neon.CYAN, Neon.PINK, Neon.LIME, Neon.AMBER]
+const TAB_COLORS := [Neon.CYAN, Neon.PINK, Neon.LIME, Neon.AMBER]   ## accent per tab (only the RACE button still uses one)
+const TAB_ICONS := ["showroom", "setup", "engine", "race"]
 const SWATCHES := [
 	Color(0.1, 0.6, 1.0), Color(0.1, 0.9, 1.0), Color(0.45, 1.0, 0.35), Color(1.0, 0.62, 0.1),
 	Color(1.0, 0.3, 0.75), Color(0.6, 0.4, 1.0), Color(1.0, 0.18, 0.2), Color(0.95, 0.95, 1.0),
@@ -102,7 +103,7 @@ func _build_top_bar() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(spacer)
 	for i in TABS.size():
-		var b := Neon.button(TABS[i], TAB_COLORS[i], 20, Vector2(150, 56))
+		var b := Neon.tab_button(TABS[i], TAB_ICONS[i])
 		b.toggle_mode = true
 		b.pressed.connect(_select_tab.bind(i))
 		bar.add_child(b)
@@ -111,7 +112,8 @@ func _build_top_bar() -> void:
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(spacer2)
-	var chip := Neon.panel(Neon.VIOLET, 0.1, 30, 6)
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel", Neon.grey_style(0.0, 30, 6, true))
 	_profile_chip = Neon.label("", 18, Neon.TEXT, false)
 	chip.add_child(_profile_chip)
 	bar.add_child(chip)
@@ -123,7 +125,7 @@ func _select_tab(i: int) -> void:
 		_tab_buttons[k].button_pressed = (k == i)
 	for k in _tab_pages.size():
 		_tab_pages[k].visible = (k == i)
-	_tab_panel.add_theme_stylebox_override("panel", Neon.glass(TAB_COLORS[i], 0.14, 18, 14))
+	_tab_panel.add_theme_stylebox_override("panel", Neon.grey_style(0.1, 18, 14, true))
 	# Fade the new page in.
 	var page := _tab_pages[i]
 	page.modulate.a = 0.0
@@ -151,7 +153,8 @@ func _build_car_title() -> void:
 # ---------------------------------------------------------------- tab panel --
 
 func _build_tab_panel() -> void:
-	_tab_panel = Neon.panel(Neon.CYAN, 0.14, 18, 14)
+	_tab_panel = PanelContainer.new()
+	_tab_panel.add_theme_stylebox_override("panel", Neon.grey_style(0.1, 18, 14, true))
 	Neon.place(_tab_panel, Control.PRESET_RIGHT_WIDE, -470, 110, -28, -140)
 	_root.add_child(_tab_panel)
 	# A container (not a bare Control) so pages fill the panel's width and
@@ -249,13 +252,15 @@ func _build_upgrades_page() -> Control:
 	for p in Upgrades.PARTS:
 		var pid: String = p["id"]
 		var col: Color = p["color"]
-		var card := Neon.panel(col, 0.1, 12, 6)
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", Neon.grey_style(0.3, 12, 12, true))
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 4)
 		card.add_child(box)
 		var head := HBoxContainer.new()
 		box.add_child(head)
-		var name_l := Neon.label(String(p["name"]), 20, col)
+		head.add_child(NeonIcon.make(String(p["icon"]), 22.0))
+		var name_l := Neon.label("  " + String(p["name"]), 20, Neon.TEXT, false)
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(name_l)
 		var pips := Neon.label("", 20, Neon.TEXT, false)
@@ -451,12 +456,12 @@ func _build_footer() -> void:
 # into titled cards with neon switches, segmented choices and sliders.
 
 const MENU_ITEMS := [
-	["PROFILE", "◆", "Pilot name and race record", Neon.PINK],
-	["GRAPHICS", "◈", "Quality, performance, effects, sky", Neon.CYAN],
-	["CAMERA", "◎", "Chase distance, height, field of view", Neon.AMBER],
-	["AUDIO", "♪", "Music and sound effects", Neon.VIOLET],
-	["CONTROLS", "✚", "Keys, gamepad, touch layout", Neon.LIME],
-	["CREDITS", "★", "Car models and licences", Neon.DIM],
+	["PROFILE", "profile", "Pilot name and race record", Neon.PINK],
+	["GRAPHICS", "graphics", "Quality, performance, effects, sky", Neon.CYAN],
+	["CAMERA", "camera", "Chase distance, height, field of view", Neon.AMBER],
+	["AUDIO", "audio", "Music and sound effects", Neon.VIOLET],
+	["CONTROLS", "controls", "Keys, gamepad, touch layout", Neon.LIME],
+	["CREDITS", "credits", "Car models and licences", Neon.DIM],
 ]
 
 var _gfx_rows := {}      ## setting key -> switch / slider / segmented row
@@ -507,7 +512,7 @@ func _build_side_menu() -> void:
 		v.add_child(page)
 		_menu_pages[it[0]] = page
 		b.pressed.connect(func(): _open_menu_page(it[0]))
-	var quit := _menu_item("QUIT GAME", "⏻", "Close Race Air", Color(1, 0.25, 0.3))
+	var quit := _menu_item("QUIT GAME", "quit", "Close Race Air", Neon.GREY)
 	quit.pressed.connect(func(): get_tree().quit())
 	v.add_child(quit)
 	var ver := Neon.label("RACE AIR  ·  settings save automatically", 12, Color(Neon.DIM, 0.7), false)
@@ -600,16 +605,12 @@ func _build_menu_header() -> Control:
 
 
 ## Menu entry: accent bar, icon badge, title + subtitle, chevron.
-func _menu_item(title: String, icon: String, sub: String, color: Color) -> Button:
+func _menu_item(title: String, icon: String, sub: String, _color: Color) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(0, 70)
 	b.focus_mode = Control.FOCUS_NONE
-	var normal := Neon.glass(color, 0.02, 10, 4, 1)
-	normal.border_color = Color(color, 0.45)
-	normal.border_width_left = 5
-	normal.border_color = Color(color, 0.5)
-	var hover := Neon.glass(color, 0.18, 10, 12, 1)
-	hover.border_width_left = 5
+	var normal := Neon.grey_style(0.0, 10, 8)
+	var hover := Neon.grey_style(0.3, 10, 8)
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", hover)
@@ -624,30 +625,26 @@ func _menu_item(title: String, icon: String, sub: String, color: Color) -> Butto
 	b.add_child(h)
 	var badge := PanelContainer.new()
 	var bsb := StyleBoxFlat.new()
-	bsb.bg_color = Color(color, 0.22)
-	bsb.border_color = color
-	bsb.set_border_width_all(2)
+	bsb.bg_color = Color(1, 1, 1, 0.08)
+	bsb.border_color = Color(1, 1, 1, 0.3)
+	bsb.set_border_width_all(1)
 	bsb.set_corner_radius_all(21)
-	bsb.shadow_color = Color(color, 0.5)
-	bsb.shadow_size = 6
+	bsb.set_content_margin_all(8)
 	badge.add_theme_stylebox_override("panel", bsb)
 	badge.custom_minimum_size = Vector2(42, 42)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ic := Neon.label(icon, 20, Color.WHITE)
-	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ic.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	badge.add_child(ic)
+	badge.add_child(NeonIcon.make(icon, 24.0))
 	h.add_child(badge)
 	var tv := VBoxContainer.new()
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
 	tv.add_theme_constant_override("separation", 0)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tv.add_child(Neon.label(title, 20, color.lightened(0.25)))
+	tv.add_child(Neon.label(title, 20, Neon.TEXT, false))
 	tv.add_child(Neon.label(sub, 13, Neon.DIM, false))
 	h.add_child(tv)
-	var chev := Neon.label("▸", 22, color)
+	var chev := Neon.label("▸", 22, Neon.DIM, false)
 	chev.name = "Chevron"
 	chev.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(chev)
@@ -699,7 +696,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 	v.add_theme_constant_override("separation", 10)
 	match id:
 		"PROFILE":
-			var c := Neon.card("RACE RECORD", "◆", Neon.PINK)
+			var c := Neon.card("RACE RECORD", "chart", Neon.PINK)
 			var grid := GridContainer.new()
 			grid.columns = 2
 			grid.add_theme_constant_override("h_separation", 8)
@@ -718,7 +715,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			c.add_child(grid)
 			c.add_child(_hint("Tap your name above to change it."))
 			v.add_child(Neon.card_root(c))
-			var ac := Neon.card("ACHIEVEMENTS", "★", Neon.AMBER)
+			var ac := Neon.card("ACHIEVEMENTS", "trophy", Neon.AMBER)
 			var al := Neon.label("", 15, Neon.TEXT, false)
 			al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			al.custom_minimum_size.x = MENU_TEXT_W
@@ -727,7 +724,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			_menu_pages["ach_card"] = ac
 			v.add_child(Neon.card_root(ac))
 		"GRAPHICS":
-			var q := Neon.card("QUALITY PRESET", "◈", Neon.CYAN)
+			var q := Neon.card("QUALITY PRESET", "graphics", Neon.CYAN)
 			_preset_row = Neon.segmented(["LOW", "MED", "HIGH", "CUSTOM"], 0, Neon.CYAN, func(i: int):
 				if i < 3:
 					Graphics.set_preset(["low", "medium", "high"][i])
@@ -738,7 +735,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			q.add_child(_hint("LOW is best for phones. Any change below switches to CUSTOM."))
 			v.add_child(Neon.card_root(q))
 
-			var p := Neon.card("PERFORMANCE", "⚡", Neon.LIME)
+			var p := Neon.card("PERFORMANCE", "bolt", Neon.LIME)
 			var sc := Neon.slider_row("Render resolution", Neon.LIME, 0.5, 1.0, 0.05,
 					Graphics.get_value("render_scale"), func(x): return "%d%%" % roundi(x * 100.0),
 					func(x): _gfx("render_scale", x))
@@ -763,7 +760,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			p.add_child(_hint("Lower resolution and a 30/60 cap are the biggest wins if the game lags."))
 			v.add_child(Neon.card_root(p))
 
-			var e := Neon.card("EFFECTS", "✦", Neon.PINK)
+			var e := Neon.card("EFFECTS", "sparkle", Neon.PINK)
 			_gfx_switch(e, "Bloom glow", "bloom", Neon.PINK)
 			_gfx_switch(e, "Boost motion blur", "motion_blur", Neon.PINK)
 			var blur := Neon.slider_row("Distance blur", Neon.PINK, 0.0, 1.0, 0.05,
@@ -786,13 +783,13 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			e.add_child(_hint("High detail applies from the next race."))
 			v.add_child(Neon.card_root(e))
 
-			var b := Neon.card("BACKGROUND", "☾", Neon.VIOLET)
+			var b := Neon.card("BACKGROUND", "moon", Neon.VIOLET)
 			_gfx_switch(b, "Sky motion (aurora, shooting stars)", "sky_motion", Neon.VIOLET)
 			_gfx_switch(b, "Searchlights", "searchlights", Neon.VIOLET)
 			_gfx_switch(b, "Floating light motes", "motes", Neon.VIOLET)
 			v.add_child(Neon.card_root(b))
 		"CAMERA":
-			var c := Neon.card("CHASE CAMERA", "◎", Neon.AMBER)
+			var c := Neon.card("CHASE CAMERA", "camera", Neon.AMBER)
 			var d := Neon.slider_row("Distance behind car", Neon.AMBER, 4.0, 16.0, 0.1, Profile.cam_distance,
 					func(x): return "%.1f m" % x, func(x):
 						Profile.cam_distance = x
@@ -829,7 +826,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			c.add_child(reset)
 			v.add_child(Neon.card_root(c))
 		"AUDIO":
-			var c := Neon.card("VOLUME", "♪", Neon.VIOLET)
+			var c := Neon.card("VOLUME", "audio", Neon.VIOLET)
 			for row in [["Music", "music_volume"], ["Sound effects", "sfx_volume"]]:
 				var start: float = Profile.music_volume if row[1] == "music_volume" else Profile.sfx_volume
 				c.add_child(Neon.slider_row(row[0], Neon.VIOLET, 0.0, 1.0, 0.05, start,
@@ -844,14 +841,14 @@ func _build_menu_page(id: String, color: Color) -> Control:
 							Sound.ui("tick")))
 			v.add_child(Neon.card_root(c))
 		"CONTROLS":
-			var kb := Neon.card("KEYBOARD & GAMEPAD", "⌨", Neon.CYAN)
+			var kb := Neon.card("KEYBOARD & GAMEPAD", "keyboard", Neon.CYAN)
 			kb.add_child(_hint("Rebind every action: two keys (or mouse buttons) and one gamepad input each."))
 			var keys := Neon.button("CUSTOMIZE KEYS & GAMEPAD", Neon.CYAN, 16, Vector2(0, 46))
 			keys.focus_mode = Control.FOCUS_NONE
 			keys.pressed.connect(func(): customize_keys.emit())
 			kb.add_child(keys)
 			v.add_child(Neon.card_root(kb))
-			var dv := Neon.card("DRIVING", "▶", Neon.PINK)
+			var dv := Neon.card("DRIVING", "wheel", Neon.PINK)
 			var aa := Neon.switch_row("Auto accelerate", Neon.PINK, Profile.auto_accelerate, func(on: bool):
 				Profile.auto_accelerate = on
 				Profile.save_profile())
@@ -859,7 +856,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			_menu_pages["auto_acc"] = aa
 			dv.add_child(_hint("Your car drives forward by itself. Brake / stick down still brakes and reverses."))
 			v.add_child(Neon.card_root(dv))
-			var st := Neon.card("STICK", "◎", Neon.AMBER)
+			var st := Neon.card("STICK", "stick", Neon.AMBER)
 			var md := Neon.slider_row("Movement dead spot", Neon.AMBER, 0.0, 0.6, 0.01, Profile.move_deadzone,
 					func(x): return "%d%%" % roundi(x * 100.0), func(x):
 						Profile.move_deadzone = x
@@ -881,7 +878,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			_menu_pages["steer_sens"] = ss2
 			st.add_child(_hint("Movement: how far the stick must move before the car steers or drives. Sensitivity: how strongly the car steers for a given push (100% = normal; lower is gentler, higher turns sharper). Flip: how far you must push it on the second jump to flip instead of double jumping (forward = front flip, back = back flip, sideways = side flip)."))
 			v.add_child(Neon.card_root(st))
-			var t := Neon.card("TOUCH CONTROLS", "✚", Neon.LIME)
+			var t := Neon.card("TOUCH CONTROLS", "touch", Neon.LIME)
 			t.add_child(Neon.label("On-screen controls", 16, Neon.TEXT, false))
 			var modes := ["auto", "on", "off"]
 			var tm := Neon.segmented(["AUTO", "ON", "OFF"], maxi(0, modes.find(Profile.touch_mode)), Neon.LIME, func(i: int):
@@ -911,7 +908,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			t.add_child(cust)
 			t.add_child(_hint("TOUCH: stick steers, up = drive, down = brake · A boost · B jump (again with the stick pushed = flip) · X air roll left · Y look back. Add RL / RR (air roll left / right) or AR (hold + stick = free air roll) with CUSTOMIZE LAYOUT."))
 			v.add_child(Neon.card_root(t))
-			var tut := Neon.card("TUTORIAL", "?", Neon.PINK)
+			var tut := Neon.card("TUTORIAL", "help", Neon.PINK)
 			tut.add_child(_hint("A quick guided drive: steer, boost, jump, double jump and air roll."))
 			var tb := Neon.button("PLAY TUTORIAL", Neon.PINK, 16, Vector2(0, 46))
 			tb.focus_mode = Control.FOCUS_NONE
@@ -920,14 +917,14 @@ func _build_menu_page(id: String, color: Color) -> Control:
 				tutorial_requested.emit())
 			tut.add_child(tb)
 			v.add_child(Neon.card_root(tut))
-			var g := Neon.card("BUTTON GUIDE", "☰", Neon.VIOLET)
+			var g := Neon.card("BUTTON GUIDE", "list", Neon.VIOLET)
 			var guide := _hint("")
 			g.add_child(guide)
 			_menu_pages["guide"] = guide
 			g.add_child(_hint("GARAGE: swipe or drag to spin · ◀ ▶ / arrows to step"))
 			v.add_child(Neon.card_root(g))
 		"CREDITS":
-			var c := Neon.card("CREDITS", "★", Neon.VIOLET)
+			var c := Neon.card("CREDITS", "credits", Neon.VIOLET)
 			c.add_child(_hint("Race Air: code, shaders, track, city, audio and UI are original.\n\n" + "\n\n".join(_credit_lines()) + "\n\nFull details and licence terms in CREDITS.md. Not affiliated with any car manufacturer. Non-commercial build."))
 			v.add_child(Neon.card_root(c))
 	return v

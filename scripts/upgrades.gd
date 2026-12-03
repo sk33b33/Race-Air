@@ -12,15 +12,15 @@ const BASE_COST := 100          ## cost of level n+1 is BASE_COST * (n + 1)
 
 ## id, name, blurb, and the stat multipliers each level adds (see mults()).
 const PARTS := [
-	{"id": "engine", "name": "ENGINE", "blurb": "Top speed and acceleration", "color": Neon.CYAN,
+	{"id": "engine", "icon": "engine", "name": "ENGINE", "blurb": "Top speed and acceleration", "color": Neon.CYAN,
 		"per_level": {"speed": 0.02, "accel": 0.04}},
-	{"id": "handling", "name": "HANDLING", "blurb": "Turning rate and tyre grip", "color": Neon.PINK,
+	{"id": "handling", "icon": "wheel", "name": "HANDLING", "blurb": "Turning rate and tyre grip", "color": Neon.PINK,
 		"per_level": {"handling": 0.03}},
-	{"id": "brakes", "name": "BRAKES", "blurb": "Stopping power and reverse", "color": Color(1, 0.35, 0.35),
+	{"id": "brakes", "icon": "brakes", "name": "BRAKES", "blurb": "Stopping power and reverse", "color": Color(1, 0.35, 0.35),
 		"per_level": {"brakes": 0.1}},
-	{"id": "boost", "name": "BOOST", "blurb": "Boost thrust and tank refill", "color": Neon.AMBER,
+	{"id": "boost", "icon": "flame", "name": "BOOST", "blurb": "Boost thrust and tank refill", "color": Neon.AMBER,
 		"per_level": {"boost": 0.05, "recharge": 0.08}},
-	{"id": "aero", "name": "AERO", "blurb": "Air control: pitch, yaw and roll", "color": Neon.VIOLET,
+	{"id": "aero", "icon": "wing", "name": "AERO", "blurb": "Air control: pitch, yaw and roll", "color": Neon.VIOLET,
 		"per_level": {"air": 0.04}},
 ]
 
