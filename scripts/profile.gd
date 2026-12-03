@@ -13,6 +13,9 @@ static var best_time := -1.0        ## best race time (any lap count), seconds
 static var car_index := 0           ## CarRoster entry picked in the showroom
 static var paints := {}             ## roster id -> Color chosen in CAR SETUP
 static var styles := {}             ## roster id -> {rim, glow, flame} option indices (CarStyle)
+static var credits := 0                ## spendable credits (races, trials, achievements)
+static var credits_earned := 0         ## lifetime credits earned
+static var upgrades := {}              ## roster id -> {part id: level} (see Upgrades)
 static var achievements := {}       ## achievement id -> unix time earned
 static var racers := 4
 static var laps := 3
@@ -58,6 +61,9 @@ static func load_profile() -> void:
 	paints = cfg.get_value("garage", "paints", paints)
 	styles = cfg.get_value("garage", "styles", styles)
 	achievements = cfg.get_value("stats", "achievements", achievements)
+	credits = maxi(0, int(cfg.get_value("garage", "credits", credits)))
+	credits_earned = maxi(0, int(cfg.get_value("stats", "credits_earned", credits_earned)))
+	upgrades = cfg.get_value("garage", "upgrades", upgrades)
 	racers = clampi(cfg.get_value("race", "racers", racers), 3, 4)
 	laps = clampi(cfg.get_value("race", "laps", laps), 1, 9)
 	track = clampi(cfg.get_value("race", "track", track), 0, Track.LAYOUT_NAMES.size() - 1)
@@ -99,6 +105,9 @@ static func save_profile() -> void:
 	cfg.set_value("garage", "paints", paints)
 	cfg.set_value("garage", "styles", styles)
 	cfg.set_value("stats", "achievements", achievements)
+	cfg.set_value("garage", "credits", credits)
+	cfg.set_value("stats", "credits_earned", credits_earned)
+	cfg.set_value("garage", "upgrades", upgrades)
 	cfg.set_value("race", "racers", racers)
 	cfg.set_value("race", "laps", laps)
 	cfg.set_value("race", "track", track)

@@ -25,6 +25,8 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 
 - Per-track worlds: `WorldTheme.get_theme(layout)` (sky, fog, light, floor, city, extras) is applied by `WorldBuilder.set_theme(layout)` (Neon City / Sunset Highlands / Chrome Docklands). `main._build_track` and the garage track picker call it; scenery reads `world.theme` for searchlights and haze. New layouts need a theme entry.
 
+- Upgrades and credits: `Upgrades` (scripts/upgrades.gd) holds the parts (engine, handling, brakes, boost, aero; 5 levels each, per car), costs, stat multipliers and prizes. Credits live in `Profile.credits` / `Profile.upgrades`. They are earned only through `Upgrades.award` (race prize, time trial, championship bonus in `main._pay*`, achievement `credits`), never in tests, and are never sold for real money (NC-licensed models). `Upgrades.apply` is applied to the player's car only, after `CarRoster.apply_stats`. New tunables go in `Upgrades.PARTS`.
+
 ## Validate every change
 ```bash
 godot --headless --path . --import                 # refresh class cache after adding class_name scripts
@@ -40,5 +42,6 @@ godot --headless --path . -- --champtest           # 4-round all-AI championship
 godot --headless --path . -- --demotest            # supersonic hit wrecks a car; it respawns 1 s later, standing still
 godot --headless --path . -- --traptest --track=1  # fall through the trapdoor, drive the lower road, merge back (also --track=2)
 godot --headless --path . -- --tunneltest          # a car must drive 360 degrees round the tunnel
+godot --headless --path . -- --upgradetest         # buying, level caps, stat effects, prizes
 ```
 Never claim either check passed without running it.

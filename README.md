@@ -81,6 +81,7 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 - **Showroom carousel:** all four cars sit on a floating neon turntable. **Swipe or drag** left/right to spin it. It keeps its momentum, friction slows it, and once it's slow enough the nearest car glides into the centre and locks. ◀ ▶, the arrow keys or the d-pad step one car at a time.
 - **Tabs** (translucent neon tiles):
   - **SHOWROOM** shows the car's name and performance tiles: top speed, acceleration, handling, boost and air control. The cars differ slightly but are balanced.
+  - **UPGRADES** spends credits on five parts for the car on show: **engine** (top speed, acceleration), **handling**, **brakes**, **boost** (thrust and refill) and **aero** (air control). Five levels each, per car; the showroom bars follow. Upgrades apply to your car only.
   - **CAR SETUP** has paint swatches plus **rims**, **underglow** and **boost flame** colours, all applied live and saved per car. Dimmed "?" options unlock with achievements.
   - **RACE** picks the **mode** (Race / Time Trial / Championship), the **track**, the **AI difficulty** (Easy / Normal / Hard), 3 or 4 racers and 1–9 laps.
 - **RACE ▶** (or Enter / pad A) opens the **track selection screen**: one card per circuit with an overhead map (coloured by height), length, loops, tunnels, metres upside down, trapdoor and your best lap. Tap a card to pick it (tap again or press RACE ▶ to go); ◀ ▶ and Enter work too, and ◀ GARAGE goes back. Then the race starts. You race the car in the centre, and the AIs take the other cars.
@@ -105,6 +106,7 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 - **Supersonic demolitions:** above about 200 km/h your car goes SUPERSONIC (white streaks, a sonic crack, shown on the speedometer). Hit another car like that and it explodes in a fireball and respawns a second later, standing still. AI cars can demolish you too.
 - **Tail-light trails:** every car leaves red streaks from its rear lights while moving.
 - **Vibration:** phones vibrate and gamepads rumble on landings, jumps, boost pads and knocks (not while boosting). Set the strength (or off) in ☰ → Controls.
+- **Credits:** earned by playing, never bought. Race prize 1st 300 / 2nd 200 / 3rd 120 / 4th 60 (x0.7 on Easy, x1.5 on Hard), time trial 100 (+150 for a new best lap), +500 for winning a championship, and 150 or more for each achievement.
 - **Achievements:** nine goals, such as winning a race, a 360° air roll in one jump, 3 seconds of air, winning on Hard, or winning a championship. A banner slides in when you earn one, and the list is in ☰ → Profile. They unlock extra paints, rims, underglow and flame colours. Everything is earned by playing; nothing is for sale.
 
 ## How a match works

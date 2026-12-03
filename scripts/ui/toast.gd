@@ -30,7 +30,15 @@ func _ready() -> void:
 
 func achievement(a: Dictionary) -> void:
 	var reward: String = a.get("reward", "")
-	_queue.append(["★  " + String(a["name"]), String(a["desc"]) + ("   ·   UNLOCKED: " + reward if reward != "" else "")])
+	var cr := int(a.get("credits", Upgrades.ACHIEVEMENT_DEFAULT))
+	_queue.append(["★  " + String(a["name"]), String(a["desc"]) + "   ·   +%d CREDITS" % cr + ("   ·   UNLOCKED: " + reward if reward != "" else "")])
+	if not _busy:
+		_next()
+
+
+## "+300 CREDITS" banner for race prizes.
+func credits(amount: int, reason: String) -> void:
+	_queue.append(["+%d CREDITS" % amount, reason])
 	if not _busy:
 		_next()
 

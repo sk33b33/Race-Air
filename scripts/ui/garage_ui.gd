@@ -17,8 +17,8 @@ signal customize_controls
 signal customize_keys
 signal tutorial_requested
 
-const TABS := ["SHOWROOM", "CAR SETUP", "RACE"]
-const TAB_COLORS := [Neon.CYAN, Neon.PINK, Neon.AMBER]
+const TABS := ["SHOWROOM", "CAR SETUP", "UPGRADES", "RACE"]
+const TAB_COLORS := [Neon.CYAN, Neon.PINK, Neon.LIME, Neon.AMBER]
 const SWATCHES := [
 	Color(0.1, 0.6, 1.0), Color(0.1, 0.9, 1.0), Color(0.45, 1.0, 0.35), Color(1.0, 0.62, 0.1),
 	Color(1.0, 0.3, 0.75), Color(0.6, 0.4, 1.0), Color(1.0, 0.18, 0.2), Color(0.95, 0.95, 1.0),
@@ -26,7 +26,8 @@ const SWATCHES := [
 ## Paints earned with achievements: [colour, achievement id].
 const UNLOCK_PAINTS := [[Color(0.93, 0.9, 0.86), "no_boost_win"], [Color(1.0, 0.42, 0.25), "big_air"], [Color(0.85, 0.66, 0.22), "hard_win"]]
 const STAT_KEYS := [["speed", "TOP SPEED", Neon.CYAN], ["accel", "ACCEL", Neon.LIME],
-	["handling", "HANDLING", Neon.PINK], ["boost", "BOOST", Neon.AMBER], ["air", "AIR CONTROL", Neon.VIOLET]]
+	["handling", "HANDLING", Neon.PINK], ["boost", "BOOST", Neon.AMBER], ["air", "AIR CONTROL", Neon.VIOLET],
+	["brakes", "BRAKING", Color(1, 0.35, 0.35)]]
 const MENU_W := 460.0
 const PANEL_TEXT_W := 400.0   ## wrap width for text in the right panel
 const MENU_TEXT_W := 360.0    ## wrap width for text in the side menu
@@ -44,6 +45,8 @@ var _car_tag: Label
 var _car_num: Label
 var _stat_tiles := {}
 var _credit_label: Label
+var _upg_rows := {}       ## part id -> {pips, effect, button}
+var _upg_credits: Label
 var _swatch_buttons: Array[Button] = []
 var _dots: Array[Panel] = []
 var _race_rows := {}
@@ -99,7 +102,7 @@ func _build_top_bar() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(spacer)
 	for i in TABS.size():
-		var b := Neon.button(TABS[i], TAB_COLORS[i], 20, Vector2(170, 56))
+		var b := Neon.button(TABS[i], TAB_COLORS[i], 20, Vector2(150, 56))
 		b.toggle_mode = true
 		b.pressed.connect(_select_tab.bind(i))
 		bar.add_child(b)
@@ -155,7 +158,7 @@ func _build_tab_panel() -> void:
 	# word-wrapped text wraps at that width; only the visible page takes space.
 	var stack := VBoxContainer.new()
 	_tab_panel.add_child(stack)
-	_tab_pages = [_build_showroom_page(), _build_setup_page(), _build_race_page()]
+	_tab_pages = [_build_showroom_page(), _build_setup_page(), _build_upgrades_page(), _build_race_page()]
 	for p in _tab_pages:
 		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		stack.add_child(p)
@@ -231,6 +234,68 @@ func _build_setup_page() -> Control:
 	note2.custom_minimum_size.x = PANEL_TEXT_W
 	v.add_child(note2)
 	return v
+
+
+## UPGRADES tab: one row per part for the car on show.
+func _build_upgrades_page() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 7)
+	_upg_credits = Neon.label("", 26, Neon.LIME)
+	v.add_child(_upg_credits)
+	var note := Neon.label("Earn credits from races, trials and achievements.", 13, Neon.DIM, false)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size.x = PANEL_TEXT_W
+	v.add_child(note)
+	for p in Upgrades.PARTS:
+		var pid: String = p["id"]
+		var col: Color = p["color"]
+		var card := Neon.panel(col, 0.1, 12, 6)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 4)
+		card.add_child(box)
+		var head := HBoxContainer.new()
+		box.add_child(head)
+		var name_l := Neon.label(String(p["name"]), 20, col)
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(name_l)
+		var pips := Neon.label("", 20, Neon.TEXT, false)
+		head.add_child(pips)
+		var low := HBoxContainer.new()
+		box.add_child(low)
+		var effect := Neon.label(String(p["blurb"]), 13, Neon.DIM, false)
+		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		effect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		effect.custom_minimum_size.x = 150
+		low.add_child(effect)
+		var btn := Neon.button("", col, 14, Vector2(170, 34))
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.pressed.connect(func():
+			if Upgrades.buy(car_index, pid):
+				Sound.ui("confirm")
+				Haptics.pulse(40, 0.4)
+				show_car(car_index)
+			else:
+				Sound.ui("tick"))
+		low.add_child(btn)
+		v.add_child(card)
+		_upg_rows[pid] = {"pips": pips, "effect": effect, "button": btn}
+	return v
+
+
+func _refresh_upgrades() -> void:
+	if _upg_credits == null:
+		return
+	_upg_credits.text = "%d CREDITS" % Profile.credits
+	for p in Upgrades.PARTS:
+		var pid: String = p["id"]
+		var r: Dictionary = _upg_rows[pid]
+		var l := Upgrades.level(car_index, pid)
+		(r["pips"] as Label).text = "■".repeat(l) + "□".repeat(Upgrades.MAX_LEVEL - l)
+		var cost := Upgrades.next_cost(car_index, pid)
+		var b: Button = r["button"]
+		b.text = "MAXED" if cost < 0 else "%d CR" % cost
+		b.disabled = cost < 0 or Profile.credits < cost
+	_refresh_chip()
 
 
 ## A titled row of small round swatches for one CarStyle option list.
@@ -818,6 +883,13 @@ func _build_menu_page(id: String, color: Color) -> Control:
 				Profile.save_profile())
 			t.add_child(tm)
 			_menu_pages["touch_mode"] = tm
+			t.add_child(Neon.label("Left joystick", 16, Neon.TEXT, false))
+			var ss := Neon.segmented(["JOYSTICK", "ARROWS"], 1 if Profile.steer_style == "arrows" else 0, Neon.LIME, func(i: int):
+				Profile.steer_style = "arrows" if i == 1 else "stick"
+				Profile.save_profile())
+			t.add_child(ss)
+			_menu_pages["steer_style"] = ss
+			t.add_child(_hint("Arrows: replaces the joystick with left and right arrow buttons, plus GO and BR buttons to accelerate and brake. Flips then go sideways only."))
 			var vib := Neon.slider_row("Vibration / rumble", Neon.LIME, 0.0, 1.0, 0.05, Profile.vibration,
 					func(x): return "OFF" if x < 0.01 else "%d%%" % roundi(x * 100.0), func(x):
 						Profile.vibration = x
@@ -921,7 +993,7 @@ func show_car(index: int) -> void:
 	_car_tag.text = e["tagline"]
 	_car_num.text = "%02d / %02d" % [index + 1, CarRoster.ENTRIES.size()]
 	for s in STAT_KEYS:
-		var r := CarRoster.rating(e["stats"][s[0]])
+		var r := CarRoster.rating(Upgrades.stat(index, s[0]))
 		var tile: Control = _stat_tiles[s[0]]
 		(tile.find_child("Value", true, false) as Label).text = str(int(r))
 		var bar := tile.find_child("Bar", true, false) as ProgressBar
@@ -939,6 +1011,7 @@ func show_car(index: int) -> void:
 
 
 func refresh() -> void:
+	_refresh_upgrades()
 	Neon.set_segmented(_race_rows["mode"], ["race", "trial", "champ"].find(Profile.mode))
 	Neon.set_segmented(_race_rows["track"], Profile.track)
 	Neon.set_segmented(_race_rows["difficulty"], Profile.difficulty)
@@ -994,7 +1067,7 @@ func refresh() -> void:
 
 
 func _refresh_chip() -> void:
-	_profile_chip.text = "  %s   ·   %d WINS  " % [Profile.player_name, Profile.wins]
+	_profile_chip.text = "  %s   ·   %d WINS   ·   %d CR  " % [Profile.player_name, Profile.wins, Profile.credits]
 
 
 func show_garage(index: int) -> void:

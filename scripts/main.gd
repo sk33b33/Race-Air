@@ -228,6 +228,9 @@ func _ready() -> void:
 	if "--carouseltest" in args:
 		_carousel_test()
 		return
+	if "--upgradetest" in args:
+		_upgrade_test()
+		return
 	if "--garage" in args:
 		title.visible = false
 		_to_garage()
@@ -534,6 +537,7 @@ func _show_podium() -> void:
 		order = Championship.standings(order.map(func(c): return c.display_name)).map(func(n): return by_name[n])
 		champion = order[0] == human
 		if champion and not _is_test():
+			_pay(Upgrades.CHAMPION_BONUS, "Championship won")
 			Achievements.unlock("champion")
 	podium.show_podium(order, camera)
 	podium.show_trophy(champion or "--trophy" in OS.get_cmdline_user_args())
@@ -703,6 +707,8 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 		car.model_index = player_model if is_player else ai_models[k]
 		car.body_color = Profile.paint_for(car.model_index) if is_player and not testing else CarRoster.get_entry(car.model_index)["color"]
 		CarRoster.apply_stats(car, car.model_index)
+		if is_player and not testing:
+			Upgrades.apply(car, car.model_index)
 		car.display_name = "YOU" if is_player else (AI_NAMES[k] if k < AI_NAMES.size() else "AI %d" % k)
 		var row := k / 2
 		var start_idx := track.wrapi_idx(-6 - row * 5)
@@ -907,6 +913,22 @@ func _achievement_tick(dt: float) -> void:
 			Achievements.unlock("big_air")
 	else:
 		_roll_accum = 0.0
+
+
+## Pays credits (profile + banner). Never in tests.
+func _pay(amount: int, reason: String) -> void:
+	if _is_test() or match_mode == "tutorial" or amount <= 0:
+		return
+	Upgrades.award(amount)
+	toast.credits(amount, reason)
+	garage.refresh()
+
+
+func _pay_race_prize() -> void:
+	if human.place < 1:
+		return
+	_pay(Upgrades.race_prize(human.place, _difficulty()),
+			"%s place%s" % [Hud.ordinal(human.place), "  ·  Hard bonus" if _difficulty() == 2 else ""])
 
 
 ## Achievements decided when the player finishes a race.
@@ -1145,6 +1167,10 @@ func _on_human_finished() -> void:
 	_lap_done_on_finish = true
 	ghost.clear_car()
 	if match_mode == "trial":
+		if not _recorded and not _is_test() and _lap_times.size() > 0:
+			_recorded = true
+			_pay(Upgrades.TRIAL_BASE + (Upgrades.TRIAL_NEW_BEST if _new_best else 0),
+					"Time trial" + ("  ·  new best lap" if _new_best else ""))
 		done_timer = 0.0
 		hud.paused_allowed = false
 		hud.set_center("FINISH!", Hud.PINK)
@@ -1155,6 +1181,7 @@ func _on_human_finished() -> void:
 		_recorded = true
 		_update_places()
 		Profile.record_race(human.place, human.finish_time)
+		_pay_race_prize()
 		_finish_achievements()
 	done_timer = 0.0
 	hud.paused_allowed = false
@@ -1390,6 +1417,55 @@ func _champ_test_step() -> void:
 
 ## Headless Time Trial check: an autopilot drives 2 laps; both laps must be
 ## timed and saved as a ghost, then a second session must replay the ghost.
+## --upgradetest: buying, level limits, stat effects and prizes. Works on
+## the Profile statics only (restored afterwards, never saved).
+func _upgrade_test() -> void:
+	var saved_credits := Profile.credits
+	var saved_earned := Profile.credits_earned
+	var saved_up := Profile.upgrades.duplicate(true)
+	Profile.credits = 0
+	Profile.upgrades = {}
+	var failed := []
+	var check := func(name: String, cond: bool):
+		print("[upgrade] %s: %s" % [name, "ok" if cond else "FAIL"])
+		if not cond:
+			failed.append(name)
+	check.call("cannot buy with no credits", not Upgrades.buy(0, "engine", false) and Upgrades.level(0, "engine") == 0)
+	Upgrades.award(5000, false)
+	check.call("first level costs 100", Upgrades.next_cost(0, "engine") == 100)
+	check.call("buy engine 1", Upgrades.buy(0, "engine", false) and Profile.credits == 4900 and Upgrades.level(0, "engine") == 1)
+	check.call("second level costs 200", Upgrades.next_cost(0, "engine") == 200)
+	for k in 4:
+		Upgrades.buy(0, "engine", false)
+	check.call("engine maxed at 5", Upgrades.level(0, "engine") == 5 and Upgrades.next_cost(0, "engine") == -1 and not Upgrades.buy(0, "engine", false))
+	check.call("credits spent 1500", Profile.credits == 5000 - 1500)
+	check.call("upgrades are per car", Upgrades.level(1, "engine") == 0)
+	Upgrades.award(20000, false)
+	for p in Upgrades.PARTS:
+		while Upgrades.buy(0, p["id"], false):
+			pass
+	var base := Car.new()
+	CarRoster.apply_stats(base, 0)
+	var up := Car.new()
+	CarRoster.apply_stats(up, 0)
+	Upgrades.apply(up, 0)
+	check.call("top speed +10%", is_equal_approx(up.max_speed, base.max_speed * 1.1))
+	check.call("accel +20%", is_equal_approx(up.accel, base.accel * 1.2))
+	check.call("handling +15%", is_equal_approx(up.turn_rate, base.turn_rate * 1.15) and up.grip_rate > base.grip_rate)
+	check.call("brakes +50%", is_equal_approx(up.brake_accel, base.brake_accel * 1.5))
+	check.call("boost stronger, refills faster", up.boost_accel > base.boost_accel and up.boost_recharge > base.boost_recharge)
+	check.call("air control +20%", is_equal_approx(up.air_roll_rate, base.air_roll_rate * 1.2))
+	check.call("showroom stat follows", Upgrades.stat(0, "speed") > 1.09 and Upgrades.stat(1, "speed") < 1.0)
+	check.call("prizes scale with place and difficulty", Upgrades.race_prize(1, 1) == 300 and Upgrades.race_prize(4, 1) == 60 and Upgrades.race_prize(1, 2) == 450 and Upgrades.race_prize(1, 0) == 210)
+	base.free()
+	up.free()
+	Profile.credits = saved_credits
+	Profile.credits_earned = saved_earned
+	Profile.upgrades = saved_up
+	print("[upgrade] RESULT ", "PASS" if failed.is_empty() else "FAIL")
+	get_tree().quit(0 if failed.is_empty() else 1)
+
+
 func _trial_test_step() -> void:
 	if _trial_runs == 0 and state == State.DONE and done_timer > 0.5:
 		var ok := _lap_times.size() == 2 and FileAccess.file_exists(Ghost.path_for(track.layout_id))
