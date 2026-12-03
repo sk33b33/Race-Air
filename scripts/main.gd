@@ -255,6 +255,10 @@ func _ready() -> void:
 			for arg in args:
 				if arg.begins_with("--menu-page="):
 					garage._open_menu_page(arg.substr(12).to_upper())
+				elif arg.begins_with("--menu-scroll="):
+					await get_tree().create_timer(0.8).timeout
+					for sc in garage._menu_panel.find_children("*", "ScrollContainer", true, false):
+						(sc as ScrollContainer).scroll_vertical = int(arg.substr(14))
 		return
 	if _trap_test:
 		Trapdoor.force_open = true
@@ -326,6 +330,14 @@ func _ready() -> void:
 			camera.global_position = c + Vector3(-62, 4, 22)
 			camera.look_at(c + Vector3(0, -2, 0), Vector3.UP)
 			camera.fov = 62.0
+		if "--dockcam" in OS.get_cmdline_user_args():
+			# Looks from the track ring out at the first docklands quay.
+			camera.fixed = true
+			var da := 0.3
+			var dir := Vector3(cos(da), 0.0, sin(da))
+			camera.global_position = WorldBuilder.CENTER + dir * 330.0 + Vector3(0, 30, 0)
+			camera.look_at(WorldBuilder.CENTER + dir * 540.0 + Vector3(0, 25, 0), Vector3.UP)
+			camera.fov = 70.0
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--view-dist="):
 				camera.view_distance = float(arg.substr(12))
