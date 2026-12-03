@@ -328,6 +328,7 @@ static func slider_row(text: String, color: Color, lo: float, hi: float, step: f
 	s.step = step
 	s.value = value
 	s.focus_mode = Control.FOCUS_NONE
+	s.scrollable = false   # the mouse wheel scrolls the page, not the slider
 	s.custom_minimum_size = Vector2(0, 28)
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color(1, 1, 1, 0.1)

@@ -57,6 +57,12 @@ var _track_tag: Label
 var _laps_value: Label
 var _profile_chip: Label
 var _menu_panel: PanelContainer
+var _menu_scroll: ScrollContainer
+var _drag_active := false          ## a finger / mouse is dragging the menu
+var _drag_moved := false
+var _drag_start := Vector2.ZERO
+var _drag_on_slider := false
+var _drag_button: BaseButton
 var _menu_dim: ColorRect
 var _menu_open := false
 var _menu_pages := {}
@@ -518,6 +524,12 @@ func _build_side_menu() -> void:
 	var ver := Neon.label("RACE AIR  ·  settings save automatically", 12, Color(Neon.DIM, 0.7), false)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(ver)
+	_menu_scroll = scroll
+	# Panels and boxes must not swallow touches, or the scroll container
+	# never sees a drag that starts on a card.
+	for c in pad.find_children("*", "Control", true, false):
+		if c is not BaseButton and c is not Range and c is not LineEdit and (c as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+			(c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
 
 
 func _open_menu_page(id: String) -> void:
@@ -1079,6 +1091,67 @@ func show_garage(index: int) -> void:
 	show_car(index)
 	_root.modulate.a = 0.0
 	create_tween().tween_property(_root, "modulate:a", 1.0, 0.3)
+
+
+## Drag-to-scroll for the side menu (touch on phones, left mouse button on
+## PC). The built-in scroll container never sees drags that start on a
+## button or card, so this does it by hand. Sliders keep their own drags.
+func _input(event: InputEvent) -> void:
+	if not _menu_open or _menu_scroll == null or BindingEditor.is_open:
+		return
+	var touch := DisplayServer.is_touchscreen_available()
+	var pos := Vector2.ZERO
+	var kind := ""
+	var rel := Vector2.ZERO
+	if touch and event is InputEventScreenTouch:
+		pos = event.position
+		kind = "down" if event.pressed else "up"
+	elif touch and event is InputEventScreenDrag:
+		pos = event.position
+		rel = event.relative
+		kind = "move"
+	elif not touch and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		pos = event.position
+		kind = "down" if event.pressed else "up"
+	elif not touch and event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		pos = event.position
+		rel = event.relative
+		kind = "move"
+	else:
+		return
+	match kind:
+		"down":
+			_drag_active = _menu_scroll.get_global_rect().has_point(pos)
+			_drag_moved = false
+			_drag_start = pos
+			var hit := get_viewport().gui_get_hovered_control()
+			_drag_on_slider = hit is Range
+			_drag_button = hit as BaseButton
+		"move":
+			if not _drag_active or _drag_on_slider:
+				return
+			if not _drag_moved and pos.distance_to(_drag_start) < 12.0:
+				return
+			if not _drag_moved:
+				_drag_moved = true
+				# The press must not turn into a click when the finger lifts.
+				if _drag_button != null and is_instance_valid(_drag_button):
+					_drag_button.disabled = true
+			_menu_scroll.scroll_vertical -= int(rel.y)
+			get_viewport().set_input_as_handled()
+		"up":
+			if _drag_moved and _drag_button != null and is_instance_valid(_drag_button):
+				_enable_later(_drag_button)
+			_drag_active = false
+			_drag_moved = false
+			_drag_button = null
+
+
+func _enable_later(b: BaseButton) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(b):
+		b.disabled = false
 
 
 func _unhandled_input(event: InputEvent) -> void:

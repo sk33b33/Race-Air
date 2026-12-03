@@ -255,6 +255,35 @@ func _ready() -> void:
 			for arg in args:
 				if arg.begins_with("--menu-page="):
 					garage._open_menu_page(arg.substr(12).to_upper())
+				elif arg == "--menu-dragtest":
+					await get_tree().create_timer(0.8).timeout
+					var sc: ScrollContainer = garage._menu_scroll
+					var p0 := Vector2(220, 700)
+					var mm := InputEventMouseMotion.new()
+					mm.position = p0
+					Input.parse_input_event(mm)
+					await get_tree().process_frame
+					var md := InputEventMouseButton.new()
+					md.button_index = MOUSE_BUTTON_LEFT
+					md.pressed = true
+					md.position = p0
+					Input.parse_input_event(md)
+					for k in 10:
+						await get_tree().process_frame
+						var mv := InputEventMouseMotion.new()
+						mv.position = p0 + Vector2(0, -30 * (k + 1))
+						mv.relative = Vector2(0, -30)
+						mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+						Input.parse_input_event(mv)
+					await get_tree().process_frame
+					var mu := InputEventMouseButton.new()
+					mu.button_index = MOUSE_BUTTON_LEFT
+					mu.pressed = false
+					mu.position = p0 + Vector2(0, -300)
+					Input.parse_input_event(mu)
+					await get_tree().process_frame
+					print("[menudrag] scroll_vertical=", sc.scroll_vertical, "  max=", sc.get_v_scroll_bar().max_value)
+					print("[menudrag] RESULT ", "PASS" if sc.scroll_vertical > 100 else "FAIL")
 				elif arg.begins_with("--menu-scroll="):
 					await get_tree().create_timer(0.8).timeout
 					for sc in garage._menu_panel.find_children("*", "ScrollContainer", true, false):
