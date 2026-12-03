@@ -25,6 +25,7 @@ static var difficulty := 1            ## AI: 0 easy, 1 normal, 2 hard
 static var best_laps := {}            ## track index -> best lap time (s)
 static var auto_accelerate := false     ## player's car drives forward on its own (brake still works)
 static var move_deadzone := 0.15       ## stick dead spot for steering / driving (0..0.6)
+static var steer_sensitivity := 1.0    ## steering strength multiplier (0.5 gentle .. 2.0 sharp)
 static var flip_deadzone := 0.5        ## stick push needed for a flip on the second jump
 static var vibration := 0.8           ## vibration / rumble strength, 0 = off
 static var tutorial_done := false     ## the first-race tutorial has been played or skipped
@@ -77,6 +78,7 @@ static func load_profile() -> void:
 	auto_accelerate = cfg.get_value("controls", "auto_accelerate", auto_accelerate)
 	move_deadzone = clampf(cfg.get_value("controls", "move_deadzone", move_deadzone), 0.0, 0.6)
 	flip_deadzone = clampf(cfg.get_value("controls", "flip_deadzone", flip_deadzone), 0.1, 0.95)
+	steer_sensitivity = clampf(cfg.get_value("controls", "steer_sensitivity", steer_sensitivity), 0.5, 2.0)
 	touch_mode = cfg.get_value("controls", "touch_mode", touch_mode)
 	steer_style = cfg.get_value("controls", "steer_style", steer_style)
 	music_volume = clampf(cfg.get_value("audio", "music", music_volume), 0.0, 1.0)
@@ -119,6 +121,7 @@ static func save_profile() -> void:
 	cfg.set_value("controls", "auto_accelerate", auto_accelerate)
 	cfg.set_value("controls", "move_deadzone", move_deadzone)
 	cfg.set_value("controls", "flip_deadzone", flip_deadzone)
+	cfg.set_value("controls", "steer_sensitivity", steer_sensitivity)
 	cfg.set_value("controls", "touch_mode", touch_mode)
 	cfg.set_value("controls", "steer_style", steer_style)
 	cfg.set_value("audio", "music", music_volume)

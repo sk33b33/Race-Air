@@ -1468,6 +1468,7 @@ func _upgrade_test() -> void:
 	check.call("boost stronger, refills faster", up.boost_accel > base.boost_accel and up.boost_recharge > base.boost_recharge)
 	check.call("air control +20%", is_equal_approx(up.air_roll_rate, base.air_roll_rate * 1.2))
 	check.call("showroom stat follows", Upgrades.stat(0, "speed") > 1.09 and Upgrades.stat(1, "speed") < 1.0)
+	check.call("steering sensitivity scales and clamps", is_equal_approx(PlayerController.scaled_steer(0.5, 1.0), 0.5) and is_equal_approx(PlayerController.scaled_steer(0.5, 0.5), 0.25) and PlayerController.scaled_steer(0.8, 2.0) == 1.0 and PlayerController.scaled_steer(-0.8, 2.0) == -1.0)
 	check.call("prizes scale with place and difficulty", Upgrades.race_prize(1, 1) == 300 and Upgrades.race_prize(4, 1) == 60 and Upgrades.race_prize(1, 2) == 450 and Upgrades.race_prize(1, 0) == 210)
 	base.free()
 	up.free()

@@ -2,6 +2,12 @@ class_name PlayerController
 extends RefCounted
 ## Reads the local player's input into the car's intent fields.
 
+## Steering strength after the sensitivity setting (below 1 = gentler, above 1
+## = reaches full lock sooner); always within -1..1.
+static func scaled_steer(raw: float, sensitivity: float) -> float:
+	return clampf(raw * sensitivity, -1.0, 1.0)
+
+
 func update(car: Car, _dt: float) -> void:
 	var brake := Input.get_action_strength("brake")
 	car.in_throttle = Input.get_action_strength("accelerate") - brake
@@ -21,6 +27,7 @@ func update(car: Car, _dt: float) -> void:
 	# Flip direction for the second jump: the stick, if pushed past the flip
 	# dead spot (x = right, y = forward). Zero = plain double jump.
 	car.in_flip = stick if stick.length() >= Profile.flip_deadzone else Vector2.ZERO
+	car.in_steer = scaled_steer(car.in_steer, Profile.steer_sensitivity)
 	car.in_boost = Input.is_action_pressed("boost")
 	car.in_drift = Input.is_action_pressed("drift")
 	if Input.is_action_just_pressed("jump"):

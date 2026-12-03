@@ -873,7 +873,13 @@ func _build_menu_page(id: String, color: Color) -> Control:
 						Profile.save_profile())
 			st.add_child(fd)
 			_menu_pages["flip_dz"] = fd
-			st.add_child(_hint("Movement: how far the stick must move before the car steers or drives. Flip: how far you must push it on the second jump to flip instead of double jumping (forward = front flip, back = back flip, sideways = side flip)."))
+			var ss2 := Neon.slider_row("Steering sensitivity", Neon.AMBER, 0.5, 2.0, 0.05, Profile.steer_sensitivity,
+					func(x): return "%d%%" % roundi(x * 100.0), func(x):
+						Profile.steer_sensitivity = x
+						Profile.save_profile())
+			st.add_child(ss2)
+			_menu_pages["steer_sens"] = ss2
+			st.add_child(_hint("Movement: how far the stick must move before the car steers or drives. Sensitivity: how strongly the car steers for a given push (100% = normal; lower is gentler, higher turns sharper). Flip: how far you must push it on the second jump to flip instead of double jumping (forward = front flip, back = back flip, sideways = side flip)."))
 			v.add_child(Neon.card_root(st))
 			var t := Neon.card("TOUCH CONTROLS", "✚", Neon.LIME)
 			t.add_child(Neon.label("On-screen controls", 16, Neon.TEXT, false))
@@ -1044,6 +1050,7 @@ func refresh() -> void:
 	Neon.set_slider(_menu_pages["move_dz"], Profile.move_deadzone)
 	Neon.set_switch(_menu_pages["auto_acc"], Profile.auto_accelerate)
 	Neon.set_slider(_menu_pages["flip_dz"], Profile.flip_deadzone)
+	Neon.set_slider(_menu_pages["steer_sens"], Profile.steer_sensitivity)
 	(_menu_pages["guide"] as Label).text = InputSetup.guide_text()
 	if _name_edit.text != Profile.player_name and not _name_edit.has_focus():
 		_name_edit.text = Profile.player_name
