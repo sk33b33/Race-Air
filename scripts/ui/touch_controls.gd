@@ -20,8 +20,8 @@ const DEFS := {
 	"stick": {"label": "", "kind": "stick", "color": Neon.CYAN, "size": 112.0, "hint": "STEER / DRIVE"},
 	"arrow_l": {"label": "", "action": "steer_left", "arrow": -1, "color": Neon.CYAN, "size": 54.0, "hint": "STEER LEFT"},
 	"arrow_r": {"label": "", "action": "steer_right", "arrow": 1, "color": Neon.CYAN, "size": 54.0, "hint": "STEER RIGHT"},
-	"gas": {"label": "GO", "action": "accelerate", "color": Neon.LIME, "size": 40.0, "hint": "ACCELERATE (ARROWS STYLE)"},
-	"brake": {"label": "BR", "action": "brake", "color": Color(1, 0.35, 0.35), "size": 36.0, "hint": "BRAKE / REVERSE (ARROWS STYLE)"},
+	"gas": {"label": "", "action": "accelerate", "arrow_y": -1, "color": Neon.LIME, "size": 44.0, "hint": "UP ARROW: ACCELERATE"},
+	"brake": {"label": "", "action": "brake", "arrow_y": 1, "color": Color(1, 0.35, 0.35), "size": 44.0, "hint": "DOWN ARROW: BRAKE / REVERSE"},
 	"y": {"label": "Y", "action": "look_back", "color": Neon.LIME, "size": 46.0, "hint": "LOOK BACK"},
 	"x": {"label": "X", "action": "air_roll_left", "color": Neon.CYAN, "size": 46.0, "hint": "AIR ROLL LEFT"},
 	"b": {"label": "B", "action": "jump", "color": Neon.PINK, "size": 46.0, "hint": "JUMP"},
@@ -197,6 +197,11 @@ func _draw_controls() -> void:
 			var knob := p + (_stick_vec * r if not editing else Vector2.ZERO)
 			_canvas.draw_circle(knob, r * 0.42, Color(c, 0.35 if not pressed else 0.6))
 			_canvas.draw_arc(knob, r * 0.42, 0, TAU, 32, Color(c, 0.9), 2.0 * s, true)
+		elif def.has("arrow_y"):
+			var dy: float = def["arrow_y"]
+			var qy := r * 0.42
+			_canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(0, dy * qy), p + Vector2(-qy, -dy * qy * 0.7), p + Vector2(qy, -dy * qy * 0.7)]),
+					Color(c, 0.95 if pressed else 0.7))
 		elif def.has("arrow"):
 			var d: float = def["arrow"]
 			var q := r * 0.42
