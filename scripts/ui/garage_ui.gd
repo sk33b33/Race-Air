@@ -904,7 +904,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 				Profile.save_profile())
 			t.add_child(ss)
 			_menu_pages["steer_style"] = ss
-			t.add_child(_hint("Arrows: replaces the joystick with left and right arrow buttons, plus up and down arrow buttons to accelerate and brake. Flips then go sideways only."))
+			t.add_child(_hint("Arrows: replaces the joystick with left and right arrow buttons, plus a smaller down arrow below them to brake and reverse (use Auto accelerate to drive). Flips then go sideways only."))
 			var vib := Neon.slider_row("Vibration / rumble", Neon.LIME, 0.0, 1.0, 0.05, Profile.vibration,
 					func(x): return "OFF" if x < 0.01 else "%d%%" % roundi(x * 100.0), func(x):
 						Profile.vibration = x

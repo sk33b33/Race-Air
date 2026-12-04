@@ -21,7 +21,7 @@ const DEFS := {
 	"arrow_l": {"label": "", "action": "steer_left", "arrow": -1, "color": Neon.CYAN, "size": 54.0, "hint": "STEER LEFT"},
 	"arrow_r": {"label": "", "action": "steer_right", "arrow": 1, "color": Neon.CYAN, "size": 54.0, "hint": "STEER RIGHT"},
 	"gas": {"label": "", "action": "accelerate", "arrow_y": -1, "color": Neon.LIME, "size": 44.0, "hint": "UP ARROW: ACCELERATE"},
-	"brake": {"label": "", "action": "brake", "arrow_y": 1, "color": Color(1, 0.35, 0.35), "size": 44.0, "hint": "DOWN ARROW: BRAKE / REVERSE"},
+	"brake": {"label": "", "action": "brake", "arrow_y": 1, "color": Neon.CYAN, "size": 38.0, "hint": "DOWN ARROW: BRAKE / REVERSE"},
 	"y": {"label": "Y", "action": "look_back", "color": Neon.LIME, "size": 46.0, "hint": "LOOK BACK"},
 	"x": {"label": "X", "action": "air_roll_left", "color": Neon.CYAN, "size": 46.0, "hint": "AIR ROLL LEFT"},
 	"b": {"label": "B", "action": "jump", "color": Neon.PINK, "size": 46.0, "hint": "JUMP"},
@@ -86,8 +86,7 @@ func _sync_style() -> void:
 		_remove("stick")
 		layout.append({"id": "arrow_l", "x": maxf(x - 0.065, 0.05), "y": y + 0.03})
 		layout.append({"id": "arrow_r", "x": x + 0.065, "y": y + 0.03})
-		layout.append({"id": "gas", "x": x + 0.2, "y": y - 0.1})
-		layout.append({"id": "brake", "x": x + 0.2, "y": y + 0.03})
+		layout.append({"id": "brake", "x": x, "y": y + 0.175})
 	elif not arrows and (not _find("arrow_l").is_empty() or not _find("arrow_r").is_empty()):
 		_remove("gas")
 		_remove("brake")
