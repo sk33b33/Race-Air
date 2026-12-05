@@ -15,6 +15,7 @@ extends RigidBody3D
 signal jumped(is_double: bool)
 signal landed(air_time: float)  ## emitted on touchdown after real airtime
 signal shocked(seconds: float)   ## an electric orb hit this car
+signal magnetized(seconds: float) ## a magnetic tile pulled this car to the ceiling
 signal boost_collected          ## a boost pad refilled the meter
 signal respawned                ## teleported back onto the track
 
@@ -99,6 +100,12 @@ var flips_done := 0
 var demolished := false      ## exploded, waiting to respawn (race manager)
 var shock_time := 0.0        ## s left of being electrocuted (no control, heavy slow-down)
 var shocks_taken := 0        ## stats, used by tests
+var magnet_time := 0.0       ## s left held by a magnetic trap: pulled up to the ceiling, controls reversed
+var magnet_release := 0.0    ## s after release spent turning right-way-up while falling
+var controls_reversed := false
+var magnet_heading := Vector3.ZERO   ## set by the trap: road direction (horizontal) the lift is guided along
+var _magnet_dir := Vector3.FORWARD   ## horizontal heading when grabbed (keeps the lift straight)
+var magnets_taken := 0
 var _flip_timer := 0.0
 var _flip_rate := Vector3.ZERO   ## local angular velocity held during a flip
 
@@ -169,6 +176,19 @@ func _physics_process(delta: float) -> void:
 		in_boost = false
 		in_flip = Vector2.ZERO
 		jump_queued = false
+	controls_reversed = false
+	if magnet_time > 0.0:
+		magnet_time = maxf(0.0, magnet_time - delta)
+		if magnet_time <= 0.0:
+			end_magnet()
+		elif not (controller is AIController):
+			# Mirrored controls for the player (the AI steers from its own
+			# upside-down point of view, so it needs no help).
+			controls_reversed = true
+			in_steer = -in_steer
+			in_roll = -in_roll
+	elif magnet_release > 0.0:
+		magnet_release = maxf(0.0, magnet_release - delta)
 
 
 ## Electrocutes the car (an electric orb): control is cut for `seconds`.
@@ -177,6 +197,29 @@ func shock(seconds: float) -> void:
 	shocks_taken += 1
 	boosting = false
 	shocked.emit(seconds)
+
+
+## A magnetic tile grabs the car: it is pulled up to the ceiling track and
+## drives upside down with reversed controls for up to `seconds`.
+func magnetize(seconds: float) -> void:
+	if magnet_time > 0.0:
+		return
+	magnet_time = seconds
+	magnets_taken += 1
+	var hv := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	_magnet_dir = hv.normalized() if hv.length() > 1.0 else Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z).normalized()
+	magnetized.emit(seconds)
+
+
+## Lets go of the ceiling (timer ran out or the ceiling ended): the car
+## falls and turns right-way-up.
+func end_magnet() -> void:
+	if magnet_time > 0.0 or controls_reversed:
+		magnet_release = 1.6
+	magnet_time = 0.0
+	magnet_heading = Vector3.ZERO
+	controls_reversed = false
+	_since_ground = stick_time + 1.0
 
 
 ## Teleports the car (applied safely inside the next physics step).
@@ -277,9 +320,25 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	# normal air physics start immediately, so air control responds at once.
 	var stuck_on := _since_ground < stick_time and jump_cooldown <= 0.0 and _last_ground_n.y < 0.8
 	var g_dir := Vector3.DOWN
-	if wheels_on > 0 or stuck_on:
+	var g_mul := gravity_mul
+	if magnet_time > 0.0 and _last_ground_n.y > -0.3:
+		# Magnetised and not yet on the ceiling: fall up to it (also lifts
+		# the car off the road it was driving on).
+		g_dir = Vector3.UP
+		g_mul *= 3.0
+		v.y = minf(v.y, 28.0)   # never rocket past the ceiling
+		if wheels_on == 0:
+			# Rising: no sideways drift while the car swings round.
+			var hv := Vector3(v.x, 0.0, v.z)
+			var dir := magnet_heading if magnet_heading != Vector3.ZERO else _magnet_dir
+			# Steer the horizontal velocity along the road (speed kept).
+			var guided := dir * hv.length()
+			var k := 1.0 - exp(-14.0 * dt)
+			v.x = lerpf(v.x, guided.x, k)
+			v.z = lerpf(v.z, guided.z, k)
+	elif wheels_on > 0 or stuck_on:
 		g_dir = -_last_ground_n
-	v += g_dir * _gravity * gravity_mul * dt
+	v += g_dir * _gravity * g_mul * dt
 	if shock_time > 0.0:
 		# Heavy drag along the surface (not the fall), so the car coasts to
 		# a crawl instead of floating.
@@ -458,6 +517,18 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		state.transform = Transform3D(Basis.looking_at(flat.normalized(), Vector3.UP), xf.origin + Vector3.UP * 1.5)
 		v = Vector3.ZERO
 		av = Vector3.ZERO
+
+	# Magnet: swing upside down on the way up, and back right-way-up after
+	# letting go (only while airborne).
+	if wheels_on == 0 and (magnet_time > 0.0 or magnet_release > 0.0):
+		var want_up := Vector3.DOWN if magnet_time > 0.0 else Vector3.UP
+		var cur_up := state.transform.basis.y
+		var axis := cur_up.cross(want_up)
+		if axis.length() < 0.05:
+			axis = state.transform.basis.z if cur_up.dot(want_up) < 0.0 else Vector3.ZERO
+		if axis != Vector3.ZERO:
+			var rate := minf(cur_up.angle_to(want_up) * 5.0, 7.0)
+			av = av.lerp(axis.normalized() * rate, 1.0 - exp(-10.0 * dt))
 
 	state.linear_velocity = v
 	state.angular_velocity = av

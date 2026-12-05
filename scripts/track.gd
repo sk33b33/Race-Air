@@ -77,6 +77,10 @@ var gap_end := 0
 ## Extra "space jump" gaps (start, end sample) found by _find_space_gaps:
 ## a launch ramp, an open gap and a low-gravity flight zone to air roll in.
 var space_gaps: Array[Vector2i] = []
+## Magnetic traps: tile-row samples (each owns a temporary ceiling after it).
+const MAGNET_FRACTIONS := [0.2, 0.5, 0.78]
+var magnet_indices: Array[int] = []
+var magnet_traps: Array[MagnetTrap] = []
 const SPACE_GAP_FRACTIONS := [0.28, 0.58, 0.86]
 const SPACE_GAP_SAMPLES := 13        ## gap length: 26 m
 const SPACE_RAMP_SAMPLES := 7        ## launch wedge length before the lip
@@ -95,6 +99,7 @@ func build() -> void:
 	_sample_spline()
 	_find_gap()
 	_find_space_gaps()
+	_find_magnets()
 	_build_road_and_walls()
 	_build_lower_road()
 	_build_rails()
@@ -103,6 +108,7 @@ func build() -> void:
 	_build_markers()
 	_build_boost_pads()
 	_build_space_ramps()
+	_build_magnets()
 	_build_orbs()
 	_build_start_arch()
 	_build_start_grid()
@@ -902,6 +908,51 @@ func _find_space_gaps() -> void:
 			i = wrapi_idx(i + 3)
 
 
+## Picks clear stretches for magnetic traps (tiles, then a ceiling run).
+func _find_magnets() -> void:
+	magnet_indices.clear()
+	for f in MAGNET_FRACTIONS:
+		var i := int(f * count)
+		for _try in count / 3:
+			if _magnet_site_ok(i):
+				magnet_indices.append(i)
+				break
+			i = wrapi_idx(i + 3)
+
+
+func _magnet_site_ok(i: int) -> bool:
+	var n := MagnetTrap.CEILING_SAMPLES
+	if i < 60 or i + n + 10 > count - 60:
+		return false
+	for k in range(-10, n + 10, 3):
+		var j := wrapi_idx(i + k)
+		if near_feature(j, 12) or near_trapdoor(j, 14) or has_lower(j) or ups[j].y < 0.92 or in_tunnel(j) \
+				or is_gap(j) or _near_space_gap(j, 16) or _road_above_or_below(j):
+			return false
+		if posmod(gap_end + 24 - j, count) <= posmod(gap_end - gap_start, count) + 24 + 80:
+			return false
+	for m in magnet_indices:
+		if absi(posmod(i - m + count / 2, count) - count / 2) < n + 60:
+			return false
+	return true
+
+
+func _near_magnet(i: int, margin: int) -> bool:
+	for m in magnet_indices:
+		if posmod(i - (m - margin), count) <= MagnetTrap.CEILING_SAMPLES + 2 * margin:
+			return true
+	return false
+
+
+func _build_magnets() -> void:
+	magnet_traps.clear()
+	for m in magnet_indices:
+		var trap := MagnetTrap.new()
+		add_child(trap)
+		trap.setup(self, m)
+		magnet_traps.append(trap)
+
+
 func _space_site_ok(i: int) -> bool:
 	var back := SPACE_RAMP_SAMPLES + 14
 	var fwd_n := SPACE_GAP_SAMPLES + 20
@@ -1165,7 +1216,7 @@ func _build_boost_pads() -> void:
 	var shader := load("res://shaders/boost_pad.gdshader")
 	for f in BOOST_PAD_FRACTIONS:
 		var i := int(f * count)
-		while near_feature(i, 12) or is_gap(i) or near_trapdoor(i, 10) or _near_space_gap(i, 24):
+		while near_feature(i, 12) or is_gap(i) or near_trapdoor(i, 10) or _near_space_gap(i, 24) or _near_magnet(i, 6):
 			i = wrapi_idx(i + 5)
 		for lateral in [-4.5, 4.5]:
 			var mi := MeshInstance3D.new()
@@ -1210,7 +1261,7 @@ func _build_orbs() -> void:
 	for k in ORB_FRACTIONS.size():
 		var i := int(ORB_FRACTIONS[k] * count)
 		var guard := 0
-		while guard < 80 and (near_feature(i, 16) or is_gap(i) or _near_space_gap(i, 24) or near_trapdoor(i, 14) or ups[i].y < 0.8 or _near_pad(i, 14)):
+		while guard < 80 and (near_feature(i, 16) or is_gap(i) or _near_space_gap(i, 24) or _near_magnet(i, 8) or near_trapdoor(i, 14) or ups[i].y < 0.8 or _near_pad(i, 14)):
 			i = wrapi_idx(i + 4)
 			guard += 1
 		orb_indices.append(i)
@@ -1551,7 +1602,7 @@ func _build_rings() -> void:
 	var colors := [Color(0.1, 0.9, 1.0), Color(1.0, 0.3, 0.8)]
 	for n in RING_FRACTIONS.size():
 		var i := int(RING_FRACTIONS[n] * count)
-		if is_gap(i) or distance_to_gap(i) < 60.0 or near_feature(i, 25) or _near_space_gap(i, 30):
+		if is_gap(i) or distance_to_gap(i) < 60.0 or near_feature(i, 25) or _near_space_gap(i, 30) or _near_magnet(i, 20):
 			continue
 		for layer in 2:
 			var tm := TorusMesh.new()

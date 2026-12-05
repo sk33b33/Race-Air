@@ -62,6 +62,7 @@ var demos := 0              ## demolitions this race (tests print it)
 var _demo_test := false
 var _orb_test := false
 var _space_test := false
+var _magnet_test := false
 const DEMO_RESPAWN := 1.0
 const DEMO_REACH := 4.6     ## m between car centres that counts as a hit (bodies are 3.9 m long)
 var _intro_t := 0.0
@@ -208,6 +209,9 @@ func _ready() -> void:
 		elif arg == "--orbtest":
 			_orb_test = true
 			_autotest = true
+		elif arg == "--magnettest":
+			_magnet_test = true
+			_autotest = true
 		elif arg == "--spacetest":
 			_space_test = true
 			_autotest = true
@@ -306,7 +310,7 @@ func _ready() -> void:
 	elif _demo_test:
 		start_match(3, 3, true)
 		countdown = 0.7
-	elif _orb_test or _space_test:
+	elif _orb_test or _space_test or _magnet_test:
 		start_match(3, 3, true)
 		countdown = 0.7
 	elif _champ_test:
@@ -372,6 +376,15 @@ func _ready() -> void:
 			camera.global_position = c + Vector3(-62, 4, 22)
 			camera.look_at(c + Vector3(0, -2, 0), Vector3.UP)
 			camera.fov = 62.0
+		if "--magnetcam" in OS.get_cmdline_user_args() and not track.magnet_traps.is_empty():
+			# Shows the first magnetic trap with its ceiling switched on.
+			camera.fixed = true
+			var mt: MagnetTrap = track.magnet_traps[0]
+			mt._fade = 1.0
+			var mp := track.point(mt.index) + track.up_at(mt.index) * 3.0
+			camera.global_position = mp - track.fwd(mt.index) * 24.0 + track.up_at(mt.index) * 4.0
+			camera.look_at(mp + track.fwd(mt.index) * 20.0 + track.up_at(mt.index) * 3.0, Vector3.UP)
+			camera.fov = 75.0
 		if "--spacecam" in OS.get_cmdline_user_args() and not track.space_gaps.is_empty():
 			camera.fixed = true
 			var sg: Vector2i = track.space_gaps[0]
@@ -781,6 +794,12 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 			if car == human:
 				camera.shake(0.5)
 				Haptics.pulse(400, 0.9))
+		car.magnetized.connect(func(_s: float):
+			Sound.sfx("ui_whoosh", null if car == human else car.global_position, 0.0)
+			if car == human:
+				hud.flash("MAGNETIC TRAP  -  CONTROLS REVERSED", 2.5)
+				camera.shake(0.3)
+				Haptics.pulse(250, 0.7))
 		if is_player and not testing:
 			Upgrades.apply(car, car.model_index)
 		car.display_name = "YOU" if is_player else (AI_NAMES[k] if k < AI_NAMES.size() else "AI %d" % k)
@@ -1359,6 +1378,9 @@ func _run_tests(dt: float) -> void:
 		if _space_test:
 			_space_test_step()
 			return
+		if _magnet_test:
+			_magnet_test_step()
+			return
 		if _trap_test:
 			_trap_test_step()
 			return
@@ -1514,6 +1536,101 @@ func _orb_test_step() -> void:
 				print("[orb] two seconds later: %.1f m/s, shocks=%d  %s" % [c.linear_velocity.length(), c.shocks_taken, _orb_fail])
 				print("[orb] RESULT ", "PASS" if ok else "FAIL")
 				get_tree().quit(0 if ok else 1)
+
+
+var _mg_phase := 0
+var _mg_t := 0.0
+var _mg_n := 0
+var _mg_fail := ""
+var _mg_ceiling_t := 0.0
+
+
+## Headless check of every magnetic trap: a scripted car drives over the
+## tiles, must be lifted onto the ceiling (upside down, controls reversed),
+## ride it, then be released, fall and land right-way-up, with the ceiling gone.
+func _magnet_test_step() -> void:
+	if state != State.RACING:
+		return
+	var dt := get_physics_process_delta_time()
+	_mg_t += dt
+	var c: Car = cars[0]
+	if track.magnet_indices.is_empty():
+		print("[magnet] RESULT PASS (this layout has no clear stretch for a magnetic trap)")
+		get_tree().quit(0)
+		return
+	if _mg_n >= track.magnet_indices.size():
+		print("[magnet] RESULT PASS")
+		get_tree().quit(0)
+		return
+	var m: int = track.magnet_indices[_mg_n]
+	var trap: MagnetTrap = track.magnet_traps[_mg_n]
+	var bs := c.global_transform.basis.orthonormalized()
+	var tl := bs.transposed() * (track.point(track.index_ahead(c.track_index, 12.0)) - c.global_position)
+	var pursuit := clampf(atan2(tl.x, -tl.z) * 2.4, -1.0, 1.0)
+	var road_y := track.point(c.track_index).y
+	match _mg_phase:
+		0:
+			var i := track.wrapi_idx(m - 30)
+			for k in range(1, cars.size()):
+				cars[k].locked = true   # parked: only the test car may trigger the trap
+				cars[k].controller = null
+			c.controller = null
+			c.locked = false
+			c.respawn(track.spawn_transform(i, 0.0, 1.0), track.fwd(i) * 40.0)
+			c.track_index = i
+			c.safe_index = i
+			print("[magnet] trap %d/%d at sample %d" % [_mg_n + 1, track.magnet_indices.size(), m])
+			_mg_phase = 1
+			_mg_t = 0.0
+		1:
+			c.in_throttle = 1.0
+			c.in_steer = pursuit
+			if c.magnet_time > 0.0:
+				print("[magnet]   grabbed after %.2fs" % _mg_t)
+				_mg_phase = 2
+				_mg_t = 0.0
+				_mg_ceiling_t = 0.0
+			elif _mg_t > 6.0:
+				_mg_fail = "never grabbed by the tiles"
+		2:
+			# Airborne / on the ceiling: counter the reversal so the test car steers properly.
+			c.in_throttle = 1.0
+			c.in_steer = 0.0
+			var up_down := c.global_transform.basis.y.y < -0.5
+			var high := c.global_position.y - road_y > 6.0
+			if c.wheels_on >= 2 and up_down and high:
+				_mg_ceiling_t += dt
+			if c.magnet_time > 0.0 and not c.controls_reversed and _mg_t > 0.1:
+				_mg_fail = "controls not reversed while held"
+			if c.magnet_time <= 0.0:
+				print("[magnet]   released after %.2fs, %.2fs spent driving on the ceiling" % [_mg_t, _mg_ceiling_t])
+				if _mg_ceiling_t < 0.5:
+					_mg_fail = "never drove on the ceiling (%.2fs)" % _mg_ceiling_t
+				_mg_phase = 3
+				_mg_t = 0.0
+			elif _mg_t > 7.0:
+				_mg_fail = "never released"
+		3:
+			c.in_throttle = 0.5
+			c.in_steer = pursuit
+			if c.wheels_on >= 3 and c.global_transform.basis.y.y > 0.7:
+				print("[magnet]   back on the road right-way-up after %.2fs (ceiling active=%s)" % [_mg_t, str(trap.is_active())])
+				_mg_phase = 4
+				_mg_t = 0.0
+			elif _mg_t > 6.0:
+				_mg_fail = "did not land right-way-up (up.y=%.2f wheels=%d)" % [c.global_transform.basis.y.y, c.wheels_on]
+		4:
+			c.in_throttle = 0.5
+			c.in_steer = pursuit
+			if _mg_t > 1.5:
+				if trap._ceiling_body.collision_layer != 0 and c.magnet_time <= 0.0:
+					_mg_fail = "ceiling still solid after release (layer=%d fade=%.2f riders=%d)" % [trap._ceiling_body.collision_layer, trap._fade, trap._riders.size()]
+				else:
+					_mg_n += 1
+					_mg_phase = 0
+	if _mg_fail != "":
+		print("[magnet] RESULT FAIL (%s)" % _mg_fail)
+		get_tree().quit(1)
 
 
 var _sp_phase := 0
