@@ -79,7 +79,7 @@ float circuit(vec2 p) {
 	if (r < 0.55) lines = max(lines, 1.0 - smoothstep(0.015, 0.035, abs(f.x - 0.5)));
 	if (r > 0.85) lines = max(lines, 1.0 - smoothstep(0.02, 0.04, abs(f.x - f.y)));
 	float pad = 1.0 - smoothstep(0.06, 0.09, length(f - 0.5));
-	return max(lines * 0.7, pad * step(0.7, hash12(cell + 7.0)));
+	return lines * 0.7;  // junction pads removed: too busy
 }
 
 void fragment() {
@@ -100,7 +100,7 @@ void fragment() {
 	float stud_blink = 0.75 + 0.25 * sin(TIME * 4.0 - y * 0.15);
 	// Rumble kerb: alternating light blocks just inside the edge strip.
 	float edge_m = edge_dist * road_width;
-	float kerb = step(0.55, edge_m) * step(edge_m, 1.05) * step(0.5, fract(y / 3.0));
+	float kerb = 0.0;  // rumble-kerb blocks removed: too busy
 	// Panel seams, chevrons.
 	float seam = step(0.985, fract(y / 8.0)) + (1.0 - smoothstep(0.0015, 0.003, abs(edge_dist - 0.06)));
 	float cy = fract(y / 50.0) * 50.0;
@@ -151,7 +151,7 @@ void fragment() {
 	float chase = 0.5 + 0.5 * pow(0.5 + 0.5 * sin(y * 0.35 - TIME * 9.0), 3.0);
 	// Flecks of light deep in the glass that twinkle.
 	vec2 fc = floor(vec2(mx * 9.0, y * 9.0));
-	float fleck = step(0.994, hash12(fc)) * (0.5 + 0.5 * sin(TIME * 2.5 + hash12(fc + 3.1) * 40.0));
+	float fleck = 0.0;  // twinkling flecks removed: they read as stray squares
 	vec3 through = behind * glass_tint * transmission * (1.0 - rubber * 0.7) * (1.0 - fres * 0.7);
 	ALBEDO = body_color * (1.0 - wet * 0.5);
 	METALLIC = 0.0;
