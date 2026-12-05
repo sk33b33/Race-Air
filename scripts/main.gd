@@ -13,6 +13,8 @@ enum State { TITLE, GARAGE, INTRO, COUNTDOWN, RACING, DONE, REPLAY }
 
 const AI_NAMES := ["VOLT", "NOVA", "RIFT", "BLAZE"]
 const FINISH_GRACE := 25.0  ## seconds the race keeps going for AIs after you finish
+const SPACE_GRAVITY := 0.45     ## gravity multiplier while airborne in a space-jump zone
+const SPACE_ROLL_BOOST := 50.0  ## boost for a full air roll over a space gap
 
 var track: Track
 var world: WorldBuilder
@@ -59,6 +61,7 @@ var _demo_timers := {}      ## wrecked Car -> seconds until it respawns
 var demos := 0              ## demolitions this race (tests print it)
 var _demo_test := false
 var _orb_test := false
+var _space_test := false
 const DEMO_RESPAWN := 1.0
 const DEMO_REACH := 4.6     ## m between car centres that counts as a hit (bodies are 3.9 m long)
 var _intro_t := 0.0
@@ -205,6 +208,9 @@ func _ready() -> void:
 		elif arg == "--orbtest":
 			_orb_test = true
 			_autotest = true
+		elif arg == "--spacetest":
+			_space_test = true
+			_autotest = true
 		elif arg == "--champtest":
 			_champ_test = true
 			_autotest = true
@@ -300,7 +306,7 @@ func _ready() -> void:
 	elif _demo_test:
 		start_match(3, 3, true)
 		countdown = 0.7
-	elif _orb_test:
+	elif _orb_test or _space_test:
 		start_match(3, 3, true)
 		countdown = 0.7
 	elif _champ_test:
@@ -366,6 +372,13 @@ func _ready() -> void:
 			camera.global_position = c + Vector3(-62, 4, 22)
 			camera.look_at(c + Vector3(0, -2, 0), Vector3.UP)
 			camera.fov = 62.0
+		if "--spacecam" in OS.get_cmdline_user_args() and not track.space_gaps.is_empty():
+			camera.fixed = true
+			var sg: Vector2i = track.space_gaps[0]
+			var sp := track.point(sg.x) + track.up_at(sg.x) * 1.0
+			camera.global_position = sp - track.fwd(sg.x) * 26.0 + track.up_at(sg.x) * 7.0
+			camera.look_at(sp + track.fwd(sg.x) * 10.0, Vector3.UP)
+			camera.fov = 70.0
 		if "--orbcam" in OS.get_cmdline_user_args() and not track.orb_indices.is_empty():
 			# Looks at the first electric orb from behind and above.
 			camera.fixed = true
@@ -1066,6 +1079,7 @@ func _update_progress(car: Car) -> void:
 		d += n
 	car.track_index = idx
 	car.progress += d
+	_update_space_zone(car, idx)
 	if car.wheels_on >= 3 and car.global_transform.basis.y.dot(Vector3.UP) > 0.6 and not track.is_gap(idx):
 		car.safe_index = idx
 
@@ -1153,12 +1167,39 @@ func _unwreck(c: Car) -> void:
 	respawn_car(c, 0.0)   # standing start
 
 
+## Space jumps: low gravity while airborne in a zone, and a full air roll
+## there refills boost. The roll is the car's spin about its own nose.
+var _space_roll := {}
+
+
+func _update_space_zone(car: Car, idx: int) -> void:
+	var zone := track.in_space_zone(idx) and car.wheels_on == 0
+	car.gravity_mul = SPACE_GRAVITY if zone else 1.0
+	if not track.in_space_zone(idx):
+		_space_roll.erase(car)
+		return
+	if not zone:
+		return
+	var st: Array = _space_roll.get(car, [0.0, false])
+	if st[1]:
+		return
+	var b := car.global_transform.basis
+	st[0] += absf(car.angular_velocity.dot(-b.z)) * get_physics_process_delta_time()
+	if st[0] >= TAU * 0.85:
+		st[1] = true
+		car.add_boost(SPACE_ROLL_BOOST)
+		if car == human:
+			hud.flash("SPACE ROLL  +%d BOOST" % int(SPACE_ROLL_BOOST))
+			Sound.sfx("pickup")
+	_space_roll[car] = st
+
+
 func respawn_car(car: Car, start_speed := 24.0) -> void:
 	if _autotest:
 		print("[respawn] %s at idx=%d pos=%s y=%.1f" % [car.display_name, car.track_index, str(car.global_position.snapped(Vector3.ONE)), car.global_position.y])
 	var i := car.safe_index
 	if track.distance_to_gap(i) < 90.0 or track.is_gap(i):
-		i = track.wrapi_idx(track.gap_start - 60)  # give a run-up for the jump
+		i = track.wrapi_idx(track.next_gap_start(i) - 60)  # give a run-up for the jump
 	else:
 		i = track.wrapi_idx(i - 6)
 	var d := i - car.track_index
@@ -1315,6 +1356,9 @@ func _run_tests(dt: float) -> void:
 		if _orb_test:
 			_orb_test_step()
 			return
+		if _space_test:
+			_space_test_step()
+			return
 		if _trap_test:
 			_trap_test_step()
 			return
@@ -1470,6 +1514,89 @@ func _orb_test_step() -> void:
 				print("[orb] two seconds later: %.1f m/s, shocks=%d  %s" % [c.linear_velocity.length(), c.shocks_taken, _orb_fail])
 				print("[orb] RESULT ", "PASS" if ok else "FAIL")
 				get_tree().quit(0 if ok else 1)
+
+
+var _sp_phase := 0
+var _sp_t := 0.0
+var _sp_n := 0            ## which space gap is being flown
+var _sp_boost0 := 0.0
+var _sp_low_g := false
+var _sp_fail := ""
+var _sp_roll := 0.0
+var _sp_paid := false
+
+
+## Headless check: a scripted car takes every space jump at speed, holds
+## air roll in the low-gravity zone, must clear the gap without falling,
+## feel low gravity and be paid the roll bonus.
+func _space_test_step() -> void:
+	if state != State.RACING:
+		return
+	var dt := get_physics_process_delta_time()
+	_sp_t += dt
+	var c: Car = cars[0]
+	if track.space_gaps.is_empty():
+		print("[space] RESULT PASS (this layout has no clear straight for a space jump)")
+		get_tree().quit(0)
+		return
+	if _sp_n >= track.space_gaps.size():
+		print("[space] RESULT PASS")
+		get_tree().quit(0)
+		return
+	var g: Vector2i = track.space_gaps[_sp_n]
+	match _sp_phase:
+		0:
+			var i := track.wrapi_idx(g.x - 50)
+			c.controller = null
+			c.locked = false
+			c.respawn(track.spawn_transform(i, 0.0, 1.0), track.fwd(i) * 40.0)
+			c.track_index = i
+			c.safe_index = i
+			c.boost = 60.0
+			_sp_boost0 = c.boost
+			_space_roll.erase(c)
+			_sp_low_g = false
+			_sp_roll = 0.0
+			_sp_paid = false
+			_sp_phase = 1
+			_sp_t = 0.0
+			print("[space] gap %d/%d  samples %d..%d" % [_sp_n + 1, track.space_gaps.size(), g.x, g.y])
+		1:
+			var air := c.wheels_on == 0
+			c.in_throttle = 1.0
+			c.in_boost = not air and c.boost > 5.0
+			c.in_roll = 1.0 if (air and track.in_space_zone(c.track_index)) else 0.0
+			var bs := c.global_transform.basis.orthonormalized()
+			var tl := bs.transposed() * (track.point(track.index_ahead(c.track_index, 12.0)) - c.global_position)
+			c.in_steer = 0.0 if air else clampf(atan2(tl.x, -tl.z) * 2.4, -1.0, 1.0)
+			if air and c.gravity_mul < 1.0:
+				_sp_low_g = true
+			var rs: Array = _space_roll.get(c, [0.0, false])
+			_sp_roll = maxf(_sp_roll, rs[0])
+			_sp_paid = _sp_paid or rs[1]
+			if c.global_position.y < track.point(c.track_index).y - 8.0:
+				_sp_fail = "fell into gap %d (speed %.0f m/s, idx %d, gap %d..%d, wheels %d)" % [_sp_n + 1, c.linear_velocity.length(), c.track_index, g.x, g.y, c.wheels_on]
+			var past := posmod(c.track_index - g.y, track.count) < 40 and posmod(c.track_index - g.x, track.count) > 5
+			if past and c.wheels_on >= 3:
+				print("[space]   landed past the gap: low-g=%s roll=%.1f rad bonus=%s boost %.0f->%.0f" % [str(_sp_low_g), _sp_roll, str(_sp_paid), _sp_boost0, c.boost])
+				if not _sp_low_g:
+					_sp_fail = "no low gravity in the air"
+				if not _sp_paid:
+					_sp_fail = "air roll bonus not awarded"
+				_sp_n += 1
+				_sp_phase = 2
+				_sp_t = 0.0
+			elif _sp_t > 12.0 and _sp_fail == "":
+				_sp_fail = "never landed past gap %d" % (_sp_n + 1)
+			if _sp_fail != "":
+				print("[space] RESULT FAIL (%s)" % _sp_fail)
+				get_tree().quit(1)
+		2:
+			if _sp_n >= track.space_gaps.size():
+				print("[space] RESULT PASS")
+				get_tree().quit(0)
+			else:
+				_sp_phase = 0
 
 
 func _demo_test_step() -> void:

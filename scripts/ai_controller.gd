@@ -96,7 +96,7 @@ func update(car: Car, dt: float) -> void:
 		car.in_roll = clampf(u.x * 3.0, -1.0, 1.0)
 		car.in_steer = 0.0
 		if track.is_gap(idx) and car.air_jump_available and v.y < -2.0:
-			var land := track.point(track.gap_end)
+			var land := track.point(track.gap_end_at(idx))
 			if pos.y < land.y + 1.5:
 				car.jump_queued = true
 

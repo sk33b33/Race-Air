@@ -30,6 +30,8 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 
 - Electric orbs: `ElectricOrb` (Area3D) placed by `Track._build_orbs` (`ORB_FRACTIONS` / `ORB_LATERAL`). Touching one calls `Car.shock(2 s)`: intents are zeroed in `_physics_process` and horizontal speed bleeds off in `_integrate_forces`; per-car cooldown. Visuals read `shock_time` (`car_visuals.gd`).
 
+- Space jumps: `Track._find_space_gaps` cuts extra gaps (`space_gaps`, found on clear straights; none fit on Skyline/Spiral yet) with a launch wedge (`_build_space_ramps`). All gap helpers (`is_gap`, `gap_end_at`, `distance_to_gap`, `next_gap_start`) cover the main gap and these. In the zone (`in_space_zone`) an airborne car gets `gravity_mul` 0.45 and a full air roll pays boost (`main._update_space_zone`).
+
 ## Validate every change
 ```bash
 godot --headless --path . --import                 # refresh class cache after adding class_name scripts
@@ -47,5 +49,6 @@ godot --headless --path . -- --traptest --track=1  # fall through the trapdoor, 
 godot --headless --path . -- --tunneltest          # a car must drive 360 degrees round the tunnel
 godot --headless --path . -- --upgradetest         # buying, level caps, stat effects, prizes
 godot --headless --path . -- --orbtest             # electric orb shocks a car for 2 s (controls cut, slowed), then it recovers
+godot --headless --path . -- --spacetest --track=2  # space jump: clears the gap, low gravity, air roll pays boost
 ```
 Never claim either check passed without running it.

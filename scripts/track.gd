@@ -74,6 +74,14 @@ var ups := PackedVector3Array()
 var count := 0
 var gap_start := 0
 var gap_end := 0
+## Extra "space jump" gaps (start, end sample) found by _find_space_gaps:
+## a launch ramp, an open gap and a low-gravity flight zone to air roll in.
+var space_gaps: Array[Vector2i] = []
+const SPACE_GAP_FRACTIONS := [0.28, 0.58, 0.86]
+const SPACE_GAP_SAMPLES := 13        ## gap length: 26 m
+const SPACE_RAMP_SAMPLES := 7        ## launch wedge length before the lip
+const SPACE_RAMP_HEIGHT := 2.0
+const SPACE_ZONE_PAD := 22           ## samples of low gravity either side of the gap
 var length_m := 0.0
 
 
@@ -86,6 +94,7 @@ func build() -> void:
 	add_to_group("gfx")
 	_sample_spline()
 	_find_gap()
+	_find_space_gaps()
 	_build_road_and_walls()
 	_build_lower_road()
 	_build_rails()
@@ -93,6 +102,7 @@ func build() -> void:
 	_build_rings()
 	_build_markers()
 	_build_boost_pads()
+	_build_space_ramps()
 	_build_orbs()
 	_build_start_arch()
 	_build_start_grid()
@@ -675,6 +685,7 @@ func is_upright(i: int) -> bool:
 func _find_gap() -> void:
 	gap_start = _feature_index(gap_xz[0])
 	gap_end = _feature_index(gap_xz[1])
+	space_gaps.clear()
 	tunnel_ranges.clear()
 	for t in tunnels:
 		var a := _feature_index(t[0])
@@ -822,14 +833,97 @@ func index_ahead(i: int, metres: float) -> int:
 
 
 func is_gap(i: int) -> bool:
-	return posmod(i - gap_start, count) <= posmod(gap_end - gap_start, count)
+	return gap_end_at(i) >= 0
 
 
-## Metres from index i forward to the lip of the gap (0 if inside it).
+## All jump gaps: the layout's main one, then the space gaps.
+func all_gaps() -> Array[Vector2i]:
+	var g: Array[Vector2i] = [Vector2i(gap_start, gap_end)]
+	g.append_array(space_gaps)
+	return g
+
+
+## End sample of the gap that contains i, or -1.
+func gap_end_at(i: int) -> int:
+	for g in all_gaps():
+		if posmod(i - g.x, count) <= posmod(g.y - g.x, count):
+			return g.y
+	return -1
+
+
+func is_gap_end(i: int) -> bool:
+	for g in all_gaps():
+		if g.y == posmod(i, count):
+			return true
+	return false
+
+
+## True inside a space gap's low-gravity flight zone (gap plus padding).
+func in_space_zone(i: int) -> bool:
+	for g in space_gaps:
+		if posmod(i - (g.x - SPACE_ZONE_PAD), count) <= posmod(g.y - g.x, count) + 2 * SPACE_ZONE_PAD:
+			return true
+	return false
+
+
+## Metres from index i forward to the lip of the nearest gap (0 if inside one).
 func distance_to_gap(i: int) -> float:
 	if is_gap(i):
 		return 0.0
-	return posmod(gap_start - i, count) * SPACING
+	var best := INF
+	for g in all_gaps():
+		best = minf(best, posmod(g.x - i, count) * SPACING)
+	return best
+
+
+## Start sample of the gap nearest ahead of i (for run-ups after a respawn).
+func next_gap_start(i: int) -> int:
+	var best := count
+	var res := gap_start
+	for g in all_gaps():
+		var d := posmod(g.x - i, count)
+		if d < best:
+			best = d
+			res = g.x
+	return res
+
+
+## Picks straight, flat, upright stretches clear of every other feature and
+## cuts a gap in each.
+func _find_space_gaps() -> void:
+	space_gaps.clear()
+	for f in SPACE_GAP_FRACTIONS:
+		var i := int(f * count)
+		for _try in count / 3:
+			if _space_site_ok(i):
+				var g := Vector2i(i, wrapi_idx(i + SPACE_GAP_SAMPLES))
+				space_gaps.append(g)
+				break
+			i = wrapi_idx(i + 3)
+
+
+func _space_site_ok(i: int) -> bool:
+	var back := SPACE_RAMP_SAMPLES + 14
+	var fwd_n := SPACE_GAP_SAMPLES + 20
+	if i < back + 40 or i + fwd_n > count - 60:
+		return false  # keep clear of the start grid and line
+	for k in range(-back, fwd_n, 3):
+		var j := wrapi_idx(i + k)
+		if posmod(gap_end + 24 - j, count) <= posmod(gap_end - gap_start, count) + 24 + 80:
+			return false  # the layout's own jump and its kick-up
+		if near_feature(j, 12) or near_trapdoor(j, 14) or has_lower(j) or ups[j].y < 0.92 or in_tunnel(j) or is_gap(j):
+			return false
+	# Nearly straight and level over the whole stretch.
+	var a := fwds[wrapi_idx(i - SPACE_RAMP_SAMPLES - 4)]
+	var b := fwds[wrapi_idx(i + SPACE_GAP_SAMPLES + 6)]
+	if a.dot(b) < 0.93:
+		return false
+	if absf(points[wrapi_idx(i + fwd_n)].y - points[wrapi_idx(i - back)].y) > 9.0:
+		return false
+	for g in space_gaps:
+		if absi(posmod(i - g.x + count / 2, count) - count / 2) < 60:
+			return false
+	return true
 
 
 ## Nearest sample, searching a window around `hint` first.
@@ -874,7 +968,7 @@ func _build_road_and_walls() -> void:
 	for i in count:
 		var j := (i + 1) % count
 		var seg := points[i].distance_to(points[j])
-		if is_gap(i) and i != gap_end:
+		if is_gap(i) and not is_gap_end(i):
 			dist += seg
 			continue
 		var li := points[i] - rights[i] * half
@@ -941,11 +1035,12 @@ func _build_road_and_walls() -> void:
 		var ed := -ups[e] * 3.0
 		_quad(wall, faces, el, er, er + ed, el + ed, -fwds[e], -fwds[e], Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0))
 	# Front face of the landing so short jumps hit a wall instead of slipping under.
-	var g := gap_end
-	var gl := points[g] - rights[g] * half
-	var gr := points[g] + rights[g] * half
-	var down := Vector3.DOWN * 4.0
-	_quad(wall, faces, gl, gr, gr + down, gl + down, -fwds[g], -fwds[g], Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0))
+	for gg in all_gaps():
+		var g: int = gg.y
+		var gl := points[g] - rights[g] * half
+		var gr := points[g] + rights[g] * half
+		var down := Vector3.DOWN * 4.0
+		_quad(wall, faces, gl, gr, gr + down, gl + down, -fwds[g], -fwds[g], Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0))
 
 	var road_mat := ShaderMaterial.new()
 	road_mat.shader = load("res://shaders/road.gdshader")
@@ -1070,7 +1165,7 @@ func _build_boost_pads() -> void:
 	var shader := load("res://shaders/boost_pad.gdshader")
 	for f in BOOST_PAD_FRACTIONS:
 		var i := int(f * count)
-		while near_feature(i, 12) or is_gap(i) or near_trapdoor(i, 10):
+		while near_feature(i, 12) or is_gap(i) or near_trapdoor(i, 10) or _near_space_gap(i, 24):
 			i = wrapi_idx(i + 5)
 		for lateral in [-4.5, 4.5]:
 			var mi := MeshInstance3D.new()
@@ -1115,7 +1210,7 @@ func _build_orbs() -> void:
 	for k in ORB_FRACTIONS.size():
 		var i := int(ORB_FRACTIONS[k] * count)
 		var guard := 0
-		while guard < 80 and (near_feature(i, 16) or is_gap(i) or near_trapdoor(i, 14) or ups[i].y < 0.8 or _near_pad(i, 14)):
+		while guard < 80 and (near_feature(i, 16) or is_gap(i) or _near_space_gap(i, 24) or near_trapdoor(i, 14) or ups[i].y < 0.8 or _near_pad(i, 14)):
 			i = wrapi_idx(i + 4)
 			guard += 1
 		orb_indices.append(i)
@@ -1125,6 +1220,71 @@ func _build_orbs() -> void:
 
 
 ## True within `margin` samples of a boost pad.
+func _near_space_gap(i: int, margin: int) -> bool:
+	for g in space_gaps:
+		if posmod(i - (g.x - SPACE_RAMP_SAMPLES - margin), count) <= posmod(g.y - g.x, count) + SPACE_RAMP_SAMPLES + 2 * margin:
+			return true
+	return false
+
+
+## Launch wedge before each space gap, with glowing edges, chevrons and
+## arch posts so the jump reads from far away.
+func _build_space_ramps() -> void:
+	if space_gaps.is_empty():
+		return
+	var violet := Color(0.65, 0.3, 1.0)
+	var cyan := Color(0.2, 0.9, 1.0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var faces := PackedVector3Array()
+	var half := WIDTH * 0.5
+	for g in space_gaps:
+		var n := SPACE_RAMP_SAMPLES
+		for k in n:
+			var i := wrapi_idx(g.x - n + k)
+			var j := wrapi_idx(i + 1)
+			var hi := SPACE_RAMP_HEIGHT * float(k) / n
+			var hj := SPACE_RAMP_HEIGHT * float(k + 1) / n
+			var li := points[i] - rights[i] * half + ups[i] * hi
+			var ri := points[i] + rights[i] * half + ups[i] * hi
+			var lj := points[j] - rights[j] * half + ups[j] * hj
+			var rj := points[j] + rights[j] * half + ups[j] * hj
+			_quad(st, faces, li, ri, rj, lj, ups[i], ups[j], Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1))
+		# Chevrons up the wedge, bright lip, and glowing arch posts.
+		for k in range(1, n, 2):
+			var ci := wrapi_idx(g.x - n + k)
+			var strip := _strip(ci, 0.9, WIDTH * 0.7, cyan, 0.0, 2.5)
+			strip.position += ups[ci] * SPACE_RAMP_HEIGHT * float(k) / n
+		var lip := _strip(g.x, 1.2, WIDTH, violet, 0.0, 4.0)
+		lip.position += ups[g.x] * SPACE_RAMP_HEIGHT
+		_strip(g.y, 1.2, WIDTH, violet, 0.0, 4.0)
+		for gi in [g.x, g.y]:
+			for side in [-1.0, 1.0]:
+				var post := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.6, 9.0, 0.6)
+				bm.material = _emissive(violet, 5.0)
+				post.mesh = bm
+				post.position = point(gi) + right(gi) * (half + 0.4) * side + up_at(gi) * 4.5
+				add_child(post)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := _emissive(Color(0.16, 0.06, 0.32), 0.6)
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var body := StaticBody3D.new()
+	body.collision_layer = LAYER_TRACK
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	cs.shape = shape
+	body.add_child(cs)
+	add_child(body)
+
+
 func _near_pad(i: int, margin: int) -> bool:
 	for f in BOOST_PAD_FRACTIONS:
 		var p := int(f * count)
@@ -1217,7 +1377,7 @@ func _build_rails() -> void:
 		var segs := 6
 		for i in count:
 			var j := (i + 1) % count
-			if is_gap(i) and i != gap_end:
+			if is_gap(i) and not is_gap_end(i):
 				continue
 			if in_tunnel(i) and in_tunnel(j):
 				continue  # the tunnel's own surface replaces walls and rails
@@ -1391,7 +1551,7 @@ func _build_rings() -> void:
 	var colors := [Color(0.1, 0.9, 1.0), Color(1.0, 0.3, 0.8)]
 	for n in RING_FRACTIONS.size():
 		var i := int(RING_FRACTIONS[n] * count)
-		if is_gap(i) or distance_to_gap(i) < 60.0 or near_feature(i, 25):
+		if is_gap(i) or distance_to_gap(i) < 60.0 or near_feature(i, 25) or _near_space_gap(i, 30):
 			continue
 		for layer in 2:
 			var tm := TorusMesh.new()

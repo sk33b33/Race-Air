@@ -163,7 +163,7 @@ func _build_barrier_posts() -> void:
 	var caps := {-1.0: [], 1.0: []}
 	for i in range(0, track.count, step):
 		var j := (i + 1) % track.count
-		if (track.is_gap(i) and i != track.gap_end) or track.is_hole(i) \
+		if (track.is_gap(i) and not track.is_gap_end(i)) or track.is_hole(i) \
 				or (track.in_tunnel(i) and track.in_tunnel(j)):
 			continue
 		var u := track.up_at(i)
@@ -296,7 +296,7 @@ func _build_deck_ribs() -> void:
 	var xforms := []
 	var cols := []
 	for i in range(0, track.count, RIB_EVERY):
-		if (track.is_gap(i) and i != track.gap_end) or track.in_tunnel(i):
+		if (track.is_gap(i) and not track.is_gap_end(i)) or track.in_tunnel(i):
 			continue
 		var u := track.up_at(i)
 		var pos := track.point(i) - u * (Track.SLAB_DEPTH + 0.03)

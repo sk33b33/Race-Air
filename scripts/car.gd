@@ -116,6 +116,7 @@ var visuals: CarVisuals
 var _pending_reset = null
 var _was_grounded := false
 var _gravity := 9.8
+var gravity_mul := 1.0     ## set by the race manager (low gravity in space zones)
 var _last_ground_n := Vector3.UP
 var _prev_ground_n := Vector3.UP
 var _since_ground := 10.0
@@ -278,7 +279,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var g_dir := Vector3.DOWN
 	if wheels_on > 0 or stuck_on:
 		g_dir = -_last_ground_n
-	v += g_dir * _gravity * dt
+	v += g_dir * _gravity * gravity_mul * dt
 	if shock_time > 0.0:
 		# Heavy drag along the surface (not the fall), so the car coasts to
 		# a crawl instead of floating.
