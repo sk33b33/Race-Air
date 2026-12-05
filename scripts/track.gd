@@ -81,6 +81,11 @@ var space_gaps: Array[Vector2i] = []
 const MAGNET_FRACTIONS := [0.2, 0.5, 0.78]
 var magnet_indices: Array[int] = []
 var magnet_traps: Array[MagnetTrap] = []
+## Wormholes: entrance samples; each throws the car WORMHOLE_SKIP samples ahead.
+const WORMHOLE_FRACTIONS := [0.12, 0.40, 0.67]
+const WORMHOLE_SKIP := 70
+var wormhole_indices: Array[int] = []
+var wormholes: Array[Wormhole] = []
 const SPACE_GAP_FRACTIONS := [0.28, 0.58, 0.86]
 const SPACE_GAP_SAMPLES := 13        ## gap length: 26 m
 const SPACE_RAMP_SAMPLES := 7        ## launch wedge length before the lip
@@ -100,6 +105,7 @@ func build() -> void:
 	_find_gap()
 	_find_space_gaps()
 	_find_magnets()
+	_find_wormholes()
 	_build_road_and_walls()
 	_build_lower_road()
 	_build_rails()
@@ -109,6 +115,7 @@ func build() -> void:
 	_build_boost_pads()
 	_build_space_ramps()
 	_build_magnets()
+	_build_wormholes()
 	_build_orbs()
 	_build_start_arch()
 	_build_start_grid()
@@ -937,6 +944,62 @@ func _magnet_site_ok(i: int) -> bool:
 	return true
 
 
+func _find_wormholes() -> void:
+	wormhole_indices.clear()
+	for f in WORMHOLE_FRACTIONS:
+		var i := int(f * count)
+		for _try in count / 3:
+			if _wormhole_site_ok(i):
+				wormhole_indices.append(i)
+				break
+			i = wrapi_idx(i + 3)
+
+
+func _wormhole_clear(j: int) -> bool:
+	return not (near_feature(j, 5) or near_trapdoor(j, 8) or has_lower(j) or ups[j].y < 0.88 or in_tunnel(j)
+			or is_gap(j) or distance_to_gap(j) < 14.0 or _near_space_gap(j, 10) or _near_magnet(j, 6) or _road_above_or_below(j))
+
+
+func _wormhole_site_ok(a: int) -> bool:
+	var b := a + WORMHOLE_SKIP
+	if a < 60 or b + 30 > count - 60:
+		return false
+	for k in range(-4, 6, 2):
+		if not _wormhole_clear(a + k):
+			return false
+	for k in range(-4, 14, 2):
+		if not _wormhole_clear(b + k):
+			return false
+	# Keep other hazards out of the whole skipped stretch (and the run-up),
+	# so a wormhole never swallows a space jump, magnetic trap or the trapdoor.
+	for k in range(-52, WORMHOLE_SKIP + 12, 4):
+		var j := a + k
+		if _near_space_gap(j, 8) or _near_magnet(j, 8):
+			return false
+		if trapdoor.x >= 0 and j >= trapdoor.x - 20 and j <= lower_range.y + 75:
+			return false
+	for w in wormhole_indices:
+		if absi(w - a) < WORMHOLE_SKIP + 60:
+			return false
+	return true
+
+
+func _near_wormhole(i: int, margin: int) -> bool:
+	for w in wormhole_indices:
+		if (i >= w - margin and i <= w + margin) or (i >= w + WORMHOLE_SKIP - margin and i <= w + WORMHOLE_SKIP + margin + 20):
+			return true
+	return false
+
+
+func _build_wormholes() -> void:
+	wormholes.clear()
+	for w in wormhole_indices:
+		var wh := Wormhole.new()
+		add_child(wh)
+		wh.setup(self, w, w + WORMHOLE_SKIP)
+		wormholes.append(wh)
+
+
 func _near_magnet(i: int, margin: int) -> bool:
 	for m in magnet_indices:
 		if posmod(i - (m - margin), count) <= MagnetTrap.CEILING_SAMPLES + 2 * margin:
@@ -1216,7 +1279,7 @@ func _build_boost_pads() -> void:
 	var shader := load("res://shaders/boost_pad.gdshader")
 	for f in BOOST_PAD_FRACTIONS:
 		var i := int(f * count)
-		while near_feature(i, 12) or is_gap(i) or near_trapdoor(i, 10) or _near_space_gap(i, 24) or _near_magnet(i, 6):
+		while near_feature(i, 12) or is_gap(i) or near_trapdoor(i, 10) or _near_space_gap(i, 24) or _near_magnet(i, 6) or _near_wormhole(i, 12):
 			i = wrapi_idx(i + 5)
 		for lateral in [-4.5, 4.5]:
 			var mi := MeshInstance3D.new()
@@ -1261,7 +1324,7 @@ func _build_orbs() -> void:
 	for k in ORB_FRACTIONS.size():
 		var i := int(ORB_FRACTIONS[k] * count)
 		var guard := 0
-		while guard < 80 and (near_feature(i, 16) or is_gap(i) or _near_space_gap(i, 24) or _near_magnet(i, 8) or near_trapdoor(i, 14) or ups[i].y < 0.8 or _near_pad(i, 14)):
+		while guard < 80 and (near_feature(i, 16) or is_gap(i) or _near_space_gap(i, 24) or _near_magnet(i, 8) or _near_wormhole(i, 12) or near_trapdoor(i, 14) or ups[i].y < 0.8 or _near_pad(i, 14)):
 			i = wrapi_idx(i + 4)
 			guard += 1
 		orb_indices.append(i)
@@ -1602,7 +1665,7 @@ func _build_rings() -> void:
 	var colors := [Color(0.1, 0.9, 1.0), Color(1.0, 0.3, 0.8)]
 	for n in RING_FRACTIONS.size():
 		var i := int(RING_FRACTIONS[n] * count)
-		if is_gap(i) or distance_to_gap(i) < 60.0 or near_feature(i, 25) or _near_space_gap(i, 30) or _near_magnet(i, 20):
+		if is_gap(i) or distance_to_gap(i) < 60.0 or near_feature(i, 25) or _near_space_gap(i, 30) or _near_magnet(i, 20) or _near_wormhole(i, 18):
 			continue
 		for layer in 2:
 			var tm := TorusMesh.new()

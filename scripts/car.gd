@@ -17,6 +17,7 @@ signal landed(air_time: float)  ## emitted on touchdown after real airtime
 signal shocked(seconds: float)   ## an electric orb hit this car
 signal magnetized(seconds: float) ## a magnetic tile pulled this car to the ceiling
 signal boost_collected          ## a boost pad refilled the meter
+signal warped                   ## went through a wormhole
 signal respawned                ## teleported back onto the track
 
 # --- Suspension -------------------------------------------------------------
@@ -121,6 +122,7 @@ var respawns := 0
 var wheel_dist := [0.9, 0.9, 0.9, 0.9]  ## per-wheel ray hit distance (read by visuals)
 var visuals: CarVisuals
 var _pending_reset = null
+var warping := false         ## a wormhole jump is queued (the race manager skips progress updates)
 var _was_grounded := false
 var _gravity := 9.8
 var gravity_mul := 1.0     ## set by the race manager (low gravity in space zones)
@@ -222,6 +224,15 @@ func end_magnet() -> void:
 	_since_ground = stick_time + 1.0
 
 
+## Wormhole jump: like respawn() but not counted as one (no respawn stats or
+## sound); the car keeps its speed.
+func warp(xform: Transform3D, velocity: Vector3) -> void:
+	_pending_reset = [xform, velocity]
+	warping = true
+	warped.emit()
+	turtle_timer = 0.0
+
+
 ## Teleports the car (applied safely inside the next physics step).
 func respawn(xform: Transform3D, velocity: Vector3) -> void:
 	_pending_reset = [xform, velocity]
@@ -269,6 +280,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		state.linear_velocity = _pending_reset[1]
 		state.angular_velocity = Vector3.ZERO
 		_pending_reset = null
+		warping = false
 		return
 
 	var xf := state.transform

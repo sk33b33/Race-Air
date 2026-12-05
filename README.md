@@ -118,6 +118,7 @@ Export presets aren't committed, because `export_presets.cfg` is git-ignored and
 - **Boost pads** (orange chevrons) refill 40 boost. Boost also recharges slowly while your wheels are on the ground.
 - **Space jumps** (violet ramps with glowing posts, Crossover circuit): a launch wedge, a wide gap and low gravity while you are in the air. Hold air roll for a full spin over the gap to earn +50 boost.
 - **Magnetic traps** (yellow tiles under a violet gantry): drive over them and you are pulled up onto a temporary ceiling, driving upside down with your **steering reversed** for a few seconds. The ceiling fades away when you are released and you drop back onto the road.
+- **Wormholes** (swirling blue portals across the road): drive through and you pop out of the orange portal 140 m further on, speed kept (Skyline and Spiral Heights; Crossover has no room yet). It is a shortcut, and race places account for it.
 - **Electric orbs** (crackling blue balls floating over the road) shock your car for 2 seconds: no steering, throttle or boost, and you slow to a crawl. Steer around them or jump over them.
 - If you fall off the track or get stuck, press **R** to respawn. A fall respawns you automatically. You respawn rolling, and before the ramp you get a run-up.
 - When you finish, the autopilot drives your car while the AI finish. Then the results appear: **Race Again** or **Main Menu**.

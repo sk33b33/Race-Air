@@ -63,6 +63,7 @@ var _demo_test := false
 var _orb_test := false
 var _space_test := false
 var _magnet_test := false
+var _worm_test := false
 const DEMO_RESPAWN := 1.0
 const DEMO_REACH := 4.6     ## m between car centres that counts as a hit (bodies are 3.9 m long)
 var _intro_t := 0.0
@@ -209,6 +210,9 @@ func _ready() -> void:
 		elif arg == "--orbtest":
 			_orb_test = true
 			_autotest = true
+		elif arg == "--wormtest":
+			_worm_test = true
+			_autotest = true
 		elif arg == "--magnettest":
 			_magnet_test = true
 			_autotest = true
@@ -310,7 +314,7 @@ func _ready() -> void:
 	elif _demo_test:
 		start_match(3, 3, true)
 		countdown = 0.7
-	elif _orb_test or _space_test or _magnet_test:
+	elif _orb_test or _space_test or _magnet_test or _worm_test:
 		start_match(3, 3, true)
 		countdown = 0.7
 	elif _champ_test:
@@ -385,6 +389,13 @@ func _ready() -> void:
 			camera.global_position = mp - track.fwd(mt.index) * 24.0 + track.up_at(mt.index) * 4.0
 			camera.look_at(mp + track.fwd(mt.index) * 20.0 + track.up_at(mt.index) * 3.0, Vector3.UP)
 			camera.fov = 75.0
+		if "--wormcam" in OS.get_cmdline_user_args() and not track.wormholes.is_empty():
+			camera.fixed = true
+			var wh: Wormhole = track.wormholes[0]
+			var wp := track.point(wh.entry) + track.up_at(wh.entry) * 6.0
+			camera.global_position = wp - track.fwd(wh.entry) * 30.0 + track.up_at(wh.entry) * 3.0
+			camera.look_at(wp, Vector3.UP)
+			camera.fov = 70.0
 		if "--spacecam" in OS.get_cmdline_user_args() and not track.space_gaps.is_empty():
 			camera.fixed = true
 			var sg: Vector2i = track.space_gaps[0]
@@ -794,6 +805,12 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 			if car == human:
 				camera.shake(0.5)
 				Haptics.pulse(400, 0.9))
+		car.warped.connect(func():
+			Sound.sfx("ui_whoosh", null if car == human else car.global_position, 0.0)
+			if car == human:
+				hud.flash("WORMHOLE!", 1.2)
+				camera.shake(0.25)
+				Haptics.pulse(200, 0.6))
 		car.magnetized.connect(func(_s: float):
 			Sound.sfx("ui_whoosh", null if car == human else car.global_position, 0.0)
 			if car == human:
@@ -1089,6 +1106,8 @@ func _trial_info() -> String:
 
 
 func _update_progress(car: Car) -> void:
+	if car.warping:
+		return   # a wormhole jump is queued: the wormhole already moved the car's index and progress
 	var n := track.count
 	var idx := track.nearest_index(car.global_position, car.track_index)
 	var d := idx - car.track_index
@@ -1381,6 +1400,9 @@ func _run_tests(dt: float) -> void:
 		if _magnet_test:
 			_magnet_test_step()
 			return
+		if _worm_test:
+			_worm_test_step()
+			return
 		if _trap_test:
 			_trap_test_step()
 			return
@@ -1536,6 +1558,83 @@ func _orb_test_step() -> void:
 				print("[orb] two seconds later: %.1f m/s, shocks=%d  %s" % [c.linear_velocity.length(), c.shocks_taken, _orb_fail])
 				print("[orb] RESULT ", "PASS" if ok else "FAIL")
 				get_tree().quit(0 if ok else 1)
+
+
+var _wm_phase := 0
+var _wm_t := 0.0
+var _wm_n := 0
+var _wm_prog0 := 0.0
+var _wm_speed0 := 0.0
+var _wm_fail := ""
+
+
+## Headless check of every wormhole: a scripted car drives into the entrance
+## and must come out near the exit with its speed kept and its race progress
+## advanced by the skipped distance, then stay on the road.
+func _worm_test_step() -> void:
+	if state != State.RACING:
+		return
+	var dt := get_physics_process_delta_time()
+	_wm_t += dt
+	var c: Car = cars[0]
+	if track.wormholes.is_empty():
+		print("[worm] RESULT PASS (this layout has no clear stretch for a wormhole)")
+		get_tree().quit(0)
+		return
+	if _wm_n >= track.wormholes.size():
+		print("[worm] RESULT PASS")
+		get_tree().quit(0)
+		return
+	var w: Wormhole = track.wormholes[_wm_n]
+	var bs := c.global_transform.basis.orthonormalized()
+	var tl := bs.transposed() * (track.point(track.index_ahead(c.track_index, 12.0)) - c.global_position)
+	var pursuit := clampf(atan2(tl.x, -tl.z) * 2.4, -1.0, 1.0)
+	match _wm_phase:
+		0:
+			var i := track.wrapi_idx(w.entry - 25)
+			for k in range(1, cars.size()):
+				cars[k].locked = true
+				cars[k].controller = null
+			c.controller = null
+			c.locked = false
+			c.respawn(track.spawn_transform(i, 0.0, 1.0), track.fwd(i) * 40.0)
+			c.track_index = i
+			c.safe_index = i
+			_wm_prog0 = c.progress + 0.0
+			_wm_speed0 = 40.0
+			print("[worm] wormhole %d/%d: entrance %d -> exit %d (skips %d samples)" % [_wm_n + 1, track.wormholes.size(), w.entry, w.exit, w.skip()])
+			_wm_phase = 1
+			_wm_t = 0.0
+		1:
+			c.in_throttle = 1.0
+			c.in_steer = pursuit
+			if c.warping or absi(c.track_index - w.exit) < 6:
+				_wm_phase = 2
+				_wm_t = 0.0
+			elif _wm_t > 4.0:
+				_wm_fail = "never went through the wormhole"
+		2:
+			c.in_throttle = 1.0
+			c.in_steer = pursuit
+			# Settle: wait until the car is past the exit and back on its wheels.
+			if _wm_t > 1.2 and c.wheels_on >= 3:
+				var off := absi(c.track_index - w.exit)
+				var gained := c.progress - _wm_prog0
+				print("[worm]   now at sample %d (exit %d), %.0f km/h, progress +%.0f samples, wheels %d" % [c.track_index, w.exit, c.speed_kmh(), gained, c.wheels_on])
+				if off > 40:
+					_wm_fail = "ended up %d samples from the exit" % off
+				elif c.speed_kmh() < _wm_speed0 * 3.6 * 0.6:
+					_wm_fail = "lost its speed (%.0f km/h)" % c.speed_kmh()
+				elif gained < w.skip() + 25.0 - 15.0 or gained > w.skip() + 25.0 + 70.0:
+					_wm_fail = "progress off: +%.0f for a %d sample skip" % [gained, w.skip()]
+				else:
+					_wm_n += 1
+					_wm_phase = 0
+			elif _wm_t > 6.0:
+				_wm_fail = "never settled on the road after the jump"
+	if _wm_fail != "":
+		print("[worm] RESULT FAIL (%s)" % _wm_fail)
+		get_tree().quit(1)
 
 
 var _mg_phase := 0

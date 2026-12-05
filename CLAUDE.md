@@ -34,6 +34,8 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 
 - Magnetic traps: `MagnetTrap` (scripts/magnet_trap.gd) is placed by `Track._build_magnets` on clear stretches (`_find_magnets`, `MAGNET_FRACTIONS`). Tiles call `Car.magnetize`; while `magnet_time` > 0 gravity points up (`Car._integrate_forces`), the car swings upside down, the player's steer/roll are mirrored (not the AI's), and the trap guides the lift along the road (`magnet_heading`). The ceiling (mesh + collider) is solid only while a car is held, fades out after, and the car is released at its end, on timeout or if it strays; it then falls and rights itself.
 
+- Wormholes: `Wormhole` (scripts/wormhole.gd, shaders/wormhole.gdshader) pairs an entrance with an exit `Track.WORMHOLE_SKIP` samples ahead, placed by `Track._find_wormholes` on clear road. Entering calls `Car.warp` (a respawn that isn't counted); the wormhole itself sets `track_index`/`safe_index` and adds the skip to `car.progress`, and `main._update_progress` ignores a car while `car.warping`. Keep pads, orbs and rings clear of both ends (`_near_wormhole`).
+
 ## Validate every change
 ```bash
 godot --headless --path . --import                 # refresh class cache after adding class_name scripts
@@ -53,5 +55,6 @@ godot --headless --path . -- --upgradetest         # buying, level caps, stat ef
 godot --headless --path . -- --orbtest             # electric orb shocks a car for 2 s (controls cut, slowed), then it recovers
 godot --headless --path . -- --spacetest --track=2  # space jump: clears the gap, low gravity, air roll pays boost
 godot --headless --path . -- --magnettest --track=N  # magnetic trap: lifted to the ceiling, reversed controls, released, ceiling gone (N = 0, 1, 2)
+godot --headless --path . -- --wormtest --track=N    # wormhole: car comes out at the exit with speed kept and progress advanced (N = 0, 1, 2)
 ```
 Never claim either check passed without running it.
