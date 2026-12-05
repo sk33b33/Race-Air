@@ -51,6 +51,8 @@ var _shadow_fade := 1.0
 var _tag: Label3D
 var _treads: Array[LightTrail] = []
 var _drift_sparks: Array[GPUParticles3D] = []
+var _shock_sparks: GPUParticles3D       ## electric orb hit: crackling sparks round the body
+var _shock_light: OmniLight3D
 var _fx_lights: Array[Node3D] = []   ## key light, underglow, headlight beams (Graphics: car lights)
 
 
@@ -65,6 +67,8 @@ func apply_graphics() -> void:
 		p.visible = parts
 	if _land_sparks != null:
 		_land_sparks.visible = parts
+	if _shock_sparks != null:
+		_shock_sparks.visible = parts
 
 
 func _ready() -> void:
@@ -78,6 +82,7 @@ func _ready() -> void:
 	_build_boost_fx()
 	_build_trails()
 	_land_sparks = _make_sparks()
+	_build_shock_fx()
 	var audio := CarAudio.new()
 	audio.car = car
 	add_child(audio)
@@ -938,6 +943,45 @@ func _make_sparks() -> GPUParticles3D:
 	return p
 
 
+## Blue-white sparks that spray all round the body while the car is
+## electrocuted, and a flickering light. Only reads Car.shock_time.
+func _build_shock_fx() -> void:
+	_shock_sparks = _make_sparks()
+	_shock_sparks.one_shot = false
+	_shock_sparks.explosiveness = 0.0
+	_shock_sparks.amount = Graphics.particles(80)
+	_shock_sparks.lifetime = 0.35
+	_shock_sparks.position = Vector3(0, 0.55, 0)
+	var pm := _shock_sparks.process_material as ParticleProcessMaterial
+	pm.emission_box_extents = Vector3(1.0, 0.45, 2.0)
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 4.0
+	pm.initial_velocity_max = 11.0
+	pm.gravity = Vector3(0, -6, 0)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.9, 1.0, 1.0, 1))
+	grad.set_color(1, Color(0.2, 0.6, 1.0, 0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = grad
+	pm.color_ramp = gt
+	_shock_light = OmniLight3D.new()
+	_shock_light.light_color = Color(0.4, 0.8, 1.0)
+	_shock_light.omni_range = 7.0
+	_shock_light.position = Vector3(0, 1.0, 0)
+	_shock_light.visible = false
+	add_child(_shock_light)
+
+
+func _update_shock() -> void:
+	var on := car.shock_time > 0.0
+	if _shock_sparks.emitting != on:
+		_shock_sparks.emitting = on
+	_shock_light.visible = on
+	if on:
+		_shock_light.light_energy = 2.0 + 4.0 * absf(sin(Time.get_ticks_msec() * 0.09)) * (0.5 + randf())
+
+
 func _on_landed(air_time: float) -> void:
 	if air_time > 0.45:
 		_land_sparks.restart()
@@ -1005,6 +1049,7 @@ func _process(delta: float) -> void:
 			w.rotation.y = lerp_angle(w.rotation.y, steer_angle, minf(1.0, 12.0 * delta))
 		_wheel_spin[i].rotation.x = _spin_angle
 
+	_update_shock()
 	_update_body_motion(delta, fwd_speed, v.length())
 	var boosting := car.boosting
 	if boosting and not _was_boosting:

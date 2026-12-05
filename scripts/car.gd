@@ -14,6 +14,7 @@ extends RigidBody3D
 
 signal jumped(is_double: bool)
 signal landed(air_time: float)  ## emitted on touchdown after real airtime
+signal shocked(seconds: float)   ## an electric orb hit this car
 signal boost_collected          ## a boost pad refilled the meter
 signal respawned                ## teleported back onto the track
 
@@ -96,6 +97,8 @@ var visual_velocity := Vector3.INF  ## replays: velocity for visuals while the b
 var double_jumps_done := 0
 var flips_done := 0
 var demolished := false      ## exploded, waiting to respawn (race manager)
+var shock_time := 0.0        ## s left of being electrocuted (no control, heavy slow-down)
+var shocks_taken := 0        ## stats, used by tests
 var _flip_timer := 0.0
 var _flip_rate := Vector3.ZERO   ## local angular velocity held during a flip
 
@@ -154,6 +157,25 @@ func _build_body() -> void:
 func _physics_process(delta: float) -> void:
 	if controller != null:
 		controller.update(self, delta)
+	if shock_time > 0.0:
+		# Electrocuted: the driver has no say (the slow-down is in
+		# _integrate_forces).
+		shock_time = maxf(0.0, shock_time - delta)
+		in_throttle = 0.0
+		in_steer = 0.0
+		in_pitch = 0.0
+		in_roll = 0.0
+		in_boost = false
+		in_flip = Vector2.ZERO
+		jump_queued = false
+
+
+## Electrocutes the car (an electric orb): control is cut for `seconds`.
+func shock(seconds: float) -> void:
+	shock_time = maxf(shock_time, seconds)
+	shocks_taken += 1
+	boosting = false
+	shocked.emit(seconds)
 
 
 ## Teleports the car (applied safely inside the next physics step).
@@ -257,6 +279,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if wheels_on > 0 or stuck_on:
 		g_dir = -_last_ground_n
 	v += g_dir * _gravity * dt
+	if shock_time > 0.0:
+		# Heavy drag along the surface (not the fall), so the car coasts to
+		# a crawl instead of floating.
+		var along := v.dot(g_dir) * g_dir
+		v = along + (v - along) * exp(-1.5 * dt)
 
 	if grounded:
 		# Surface following: when the road normal turns (loop, corkscrew,

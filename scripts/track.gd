@@ -24,6 +24,9 @@ const LOOP_CENTER_Z := -100.0
 const HEARTLINE := 0.9       ## roll axis height above the road (≈ car centre of mass)
 const ROAD_STRIPS := 6        ## road split across its width so twisted sections stay smooth
 const BOOST_PAD_FRACTIONS := [0.03, 0.30, 0.47, 0.62, 0.9]
+const ORB_FRACTIONS := [0.10, 0.19, 0.38, 0.54, 0.70, 0.84]   ## where electric orbs hover (lap fractions)
+const ORB_LATERAL := [-4.5, 3.5, 0.0, -3.0, 4.5, -1.0]      ## sideways offset per orb: always a free lane
+var orb_indices: Array[int] = []
 
 ## Circuits. `layout` picks which one build() makes (Profile.track).
 const LAYOUT_NAMES := ["SKYLINE CIRCUIT", "SPIRAL HEIGHTS", "CROSSOVER"]
@@ -90,6 +93,7 @@ func build() -> void:
 	_build_rings()
 	_build_markers()
 	_build_boost_pads()
+	_build_orbs()
 	_build_start_arch()
 	_build_start_grid()
 	if trapdoor.x >= 0:
@@ -1102,6 +1106,31 @@ func _build_boost_pads() -> void:
 			col.transform = Transform3D(xf.basis, xf.origin + up_at(i) * 3.5)
 			col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(col)
+
+
+## Electric orbs hovering over the road. Each one covers a small part of the
+## width, so there is always a clear lane. Only on upright, plain road.
+func _build_orbs() -> void:
+	orb_indices.clear()
+	for k in ORB_FRACTIONS.size():
+		var i := int(ORB_FRACTIONS[k] * count)
+		var guard := 0
+		while guard < 80 and (near_feature(i, 16) or is_gap(i) or near_trapdoor(i, 14) or ups[i].y < 0.8 or _near_pad(i, 14)):
+			i = wrapi_idx(i + 4)
+			guard += 1
+		orb_indices.append(i)
+		var orb := ElectricOrb.new()
+		add_child(orb)
+		orb.place(point(i) + right(i) * ORB_LATERAL[k], up_at(i))
+
+
+## True within `margin` samples of a boost pad.
+func _near_pad(i: int, margin: int) -> bool:
+	for f in BOOST_PAD_FRACTIONS:
+		var p := int(f * count)
+		if absi(posmod(i - p, count)) <= margin or absi(posmod(p - i, count)) <= margin:
+			return true
+	return false
 
 
 ## Painted grid slots behind the start line (where the cars line up): a thin

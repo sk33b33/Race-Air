@@ -256,6 +256,19 @@ def sfx_explosion():
     return normalize(crack + boom + thump + debris, 0.95)
 
 
+def sfx_zap():
+    """Electric orb hit: a sharp crackle, a buzzing 100 Hz arc and fizzing sparks."""
+    n = int(1.1 * SR)
+    t = t_axis(1.1)
+    crack = spectral_filter(_local_noise(1.1, 91), 1500, 11000) * exp_decay(n, 0.05)
+    buzz = (square(100.0, t, 0.3) + 0.6 * square(200.0, t, 0.2)) * exp_decay(n, 0.35) * 0.35
+    zip_ = chirp(2600, 300, 0.25, 2.0)
+    zip_ = np.concatenate([zip_, np.zeros(n - len(zip_))]) * 0.4
+    grains = (_local_noise(1.1, 92) > 0.97).astype(float) * _local_noise(1.1, 93)
+    fizz = spectral_filter(grains, 2500, 9000) * np.exp(-t / 0.5) * 1.6
+    return normalize(crack + buzz + zip_ + fizz, 0.9)
+
+
 def sfx_supersonic():
     """Going supersonic: a quick airy crack with a rising whoosh."""
     n = int(0.6 * SR)
@@ -495,7 +508,7 @@ def main():
         "lap": arpeggio_chime([72, 79], 0.1, 0.5), "final_lap": arpeggio_chime([72, 76, 79, 84], 0.09, 0.6),
         "finish": sfx_finish(), "respawn": sfx_respawn(), "ui_click": sfx_ui_click(), "ui_tick": sfx_ui_tick(),
         "ui_lock": sfx_ui_lock(), "ui_whoosh": sfx_ui_whoosh(), "ui_confirm": sfx_ui_confirm(), "enter": sfx_enter(),
-        "explosion": sfx_explosion(), "supersonic": sfx_supersonic(),
+        "explosion": sfx_explosion(), "supersonic": sfx_supersonic(), "zap": sfx_zap(),
     }
     for name, x in sfx.items():
         write_wav(os.path.join(ROOT, "sfx", name + ".wav"), x)

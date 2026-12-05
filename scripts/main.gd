@@ -58,6 +58,7 @@ var _roll_accum := 0.0
 var _demo_timers := {}      ## wrecked Car -> seconds until it respawns
 var demos := 0              ## demolitions this race (tests print it)
 var _demo_test := false
+var _orb_test := false
 const DEMO_RESPAWN := 1.0
 const DEMO_REACH := 4.6     ## m between car centres that counts as a hit (bodies are 3.9 m long)
 var _intro_t := 0.0
@@ -201,6 +202,9 @@ func _ready() -> void:
 		elif arg == "--demotest":
 			_demo_test = true
 			_autotest = true
+		elif arg == "--orbtest":
+			_orb_test = true
+			_autotest = true
 		elif arg == "--champtest":
 			_champ_test = true
 			_autotest = true
@@ -296,6 +300,9 @@ func _ready() -> void:
 	elif _demo_test:
 		start_match(3, 3, true)
 		countdown = 0.7
+	elif _orb_test:
+		start_match(3, 3, true)
+		countdown = 0.7
 	elif _champ_test:
 		match_mode = "champ"
 		Championship.start()
@@ -359,6 +366,14 @@ func _ready() -> void:
 			camera.global_position = c + Vector3(-62, 4, 22)
 			camera.look_at(c + Vector3(0, -2, 0), Vector3.UP)
 			camera.fov = 62.0
+		if "--orbcam" in OS.get_cmdline_user_args() and not track.orb_indices.is_empty():
+			# Looks at the first electric orb from behind and above.
+			camera.fixed = true
+			var oi: int = track.orb_indices[0]
+			var op := track.point(oi) + track.right(oi) * Track.ORB_LATERAL[0] + track.up_at(oi) * ElectricOrb.HEIGHT
+			camera.global_position = op - track.fwd(oi) * 16.0 + track.up_at(oi) * 4.0
+			camera.look_at(op, Vector3.UP)
+			camera.fov = 65.0
 		if "--dockcam" in OS.get_cmdline_user_args():
 			# Looks from the track ring out at the first docklands quay.
 			camera.fixed = true
@@ -748,6 +763,11 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 		car.model_index = player_model if is_player else ai_models[k]
 		car.body_color = Profile.paint_for(car.model_index) if is_player and not testing else CarRoster.get_entry(car.model_index)["color"]
 		CarRoster.apply_stats(car, car.model_index)
+		car.shocked.connect(func(_s: float):
+			Sound.sfx("zap", null if car == human else car.global_position, 0.0)
+			if car == human:
+				camera.shake(0.5)
+				Haptics.pulse(400, 0.9))
 		if is_player and not testing:
 			Upgrades.apply(car, car.model_index)
 		car.display_name = "YOU" if is_player else (AI_NAMES[k] if k < AI_NAMES.size() else "AI %d" % k)
@@ -1292,6 +1312,9 @@ func _run_tests(dt: float) -> void:
 		if _demo_test:
 			_demo_test_step()
 			return
+		if _orb_test:
+			_orb_test_step()
+			return
 		if _trap_test:
 			_trap_test_step()
 			return
@@ -1391,6 +1414,64 @@ func _trap_test_step() -> void:
 ## Headless demolition check: one AI car is put just behind another at
 ## supersonic speed; the one in front must be wrecked, stay gone for a
 ## second, then come back standing still on the track.
+var _orb_phase := 0
+var _orb_t := 0.0
+var _orb_v0 := 0.0
+var _orb_v_hit := 0.0
+var _orb_fail := ""
+
+
+## --orbtest: a car drives straight into an electric orb. It must lose all
+## control for about 2 s, slow right down, then recover and speed up again.
+func _orb_test_step() -> void:
+	if state != State.RACING:
+		return
+	var dt := get_physics_process_delta_time()
+	_orb_t += dt
+	var c: Car = cars[0]
+	match _orb_phase:
+		0:
+			if c.speed_kmh() > 80.0 and c.wheels_on == 4:
+				_orb_v0 = c.linear_velocity.length()
+				var orb := ElectricOrb.new()
+				track.add_child(orb)
+				orb.global_position = c.global_position + c.linear_velocity.normalized() * 28.0 + Vector3.UP * 0.6
+				print("[orb] orb placed 28 m ahead of a car doing %.0f km/h" % c.speed_kmh())
+				_orb_phase = 1
+				_orb_t = 0.0
+			elif _orb_t > 20.0:
+				print("[orb] RESULT FAIL (car never got up to speed)")
+				get_tree().quit(1)
+		1:
+			if c.shocks_taken > 0:
+				_orb_v_hit = c.linear_velocity.length()
+				print("[orb] shocked after %.2fs  shock_time=%.2f" % [_orb_t, c.shock_time])
+				_orb_phase = 2
+				_orb_t = 0.0
+			elif _orb_t > 3.0:
+				print("[orb] RESULT FAIL (orb never hit the car)")
+				get_tree().quit(1)
+		2:
+			if c.shock_time > 0.0 and (c.in_throttle != 0.0 or c.in_steer != 0.0 or c.in_boost):
+				_orb_fail = "controls not cut while shocked"
+			if _orb_t > 1.5 and _orb_fail == "" and c.linear_velocity.length() > _orb_v_hit * 0.45:
+				_orb_fail = "not slowed enough (%.1f of %.1f m/s)" % [c.linear_velocity.length(), _orb_v_hit]
+			if c.shock_time <= 0.0:
+				var dur := _orb_t
+				print("[orb] shock lasted %.2fs, speed now %.1f m/s (was %.1f)" % [dur, c.linear_velocity.length(), _orb_v_hit])
+				if absf(dur - ElectricOrb.SHOCK_SECONDS) > 0.2 and _orb_fail == "":
+					_orb_fail = "shock lasted %.2fs, expected 2.0" % dur
+				_orb_v_hit = c.linear_velocity.length()
+				_orb_phase = 3
+				_orb_t = 0.0
+		3:
+			if _orb_t > 2.5:
+				var ok := _orb_fail == "" and c.linear_velocity.length() > _orb_v_hit + 6.0 and c.shocks_taken == 1
+				print("[orb] two seconds later: %.1f m/s, shocks=%d  %s" % [c.linear_velocity.length(), c.shocks_taken, _orb_fail])
+				print("[orb] RESULT ", "PASS" if ok else "FAIL")
+				get_tree().quit(0 if ok else 1)
+
+
 func _demo_test_step() -> void:
 	if state != State.RACING:
 		return

@@ -28,6 +28,8 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 
 - Upgrades and credits: `Upgrades` (scripts/upgrades.gd) holds the parts (engine, handling, brakes, boost, aero; 5 levels each, per car), costs, stat multipliers and prizes. Credits live in `Profile.credits` / `Profile.upgrades`. They are earned only through `Upgrades.award` (race prize, time trial, championship bonus in `main._pay*`, achievement `credits`), never in tests, and are never sold for real money (NC-licensed models). `Upgrades.apply` is applied to the player's car only, after `CarRoster.apply_stats`. New tunables go in `Upgrades.PARTS`.
 
+- Electric orbs: `ElectricOrb` (Area3D) placed by `Track._build_orbs` (`ORB_FRACTIONS` / `ORB_LATERAL`). Touching one calls `Car.shock(2 s)`: intents are zeroed in `_physics_process` and horizontal speed bleeds off in `_integrate_forces`; per-car cooldown. Visuals read `shock_time` (`car_visuals.gd`).
+
 ## Validate every change
 ```bash
 godot --headless --path . --import                 # refresh class cache after adding class_name scripts
@@ -44,5 +46,6 @@ godot --headless --path . -- --demotest            # supersonic hit wrecks a car
 godot --headless --path . -- --traptest --track=1  # fall through the trapdoor, drive the lower road, merge back (also --track=2)
 godot --headless --path . -- --tunneltest          # a car must drive 360 degrees round the tunnel
 godot --headless --path . -- --upgradetest         # buying, level caps, stat effects, prizes
+godot --headless --path . -- --orbtest             # electric orb shocks a car for 2 s (controls cut, slowed), then it recovers
 ```
 Never claim either check passed without running it.
