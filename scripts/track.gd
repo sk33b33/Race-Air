@@ -97,6 +97,7 @@ const SPACE_GAP_FRACTIONS := [0.28, 0.58, 0.86]
 const SPACE_GAP_SAMPLES := 13        ## gap length: 26 m
 const SPACE_RAMP_SAMPLES := 7        ## launch wedge length before the lip
 const SPACE_RAMP_HEIGHT := 2.0
+const SPACE_LAND_SAMPLES := 40      ## extra clearance after a space gap, where cars land
 const SPACE_ZONE_PAD := 22           ## samples of low gravity either side of the gap
 var length_m := 0.0
 
@@ -110,10 +111,10 @@ func build() -> void:
 	add_to_group("gfx")
 	_sample_spline()
 	_find_gap()
-	_find_forks()
 	_find_space_gaps()
-	_find_magnets()
+	_find_forks()
 	_find_wormholes()
+	_find_magnets()
 	_build_road_and_walls()
 	_build_lower_road()
 	_build_rails()
@@ -388,13 +389,19 @@ func _layout_spiral() -> void:
 	# Tunnel straight, then a ceiling run (about 60 m upside down).
 	_add(Vector3(181, 3, -170))
 	_add(Vector3(181, 3, -110))
-	_add_ceiling_run(Vector3(182, 4, -84), Vector3(180, 4, 92), 1)
-	# Banked hairpin back to the start straight.
-	_add(Vector3(174, 2, 118), 14.0)
-	_add(Vector3(148, 1.5, 158), 24.0)
-	_add(Vector3(100, 1, 172), 24.0)
-	_add(Vector3(52, 1, 156), 18.0)
-	_add(Vector3(16, 0.5, 104), 8.0)
+	_add_ceiling_run(Vector3(182, 4, -84), Vector3(180, 4, 66), 1)
+	# Long level straight south (room for a space jump), then a wide banked
+	# turn and the run back north to the start straight.
+	_add(Vector3(178, 3.5, 130))
+	_add(Vector3(176, 3, 190))
+	_add(Vector3(175, 2.5, 255))
+	_add(Vector3(170, 2, 280), 12.0)
+	_add(Vector3(150, 1.5, 296), 22.0)
+	_add(Vector3(116, 1, 298), 20.0)
+	_add(Vector3(80, 1, 282), 16.0)
+	_add(Vector3(46, 0.8, 240), 12.0)
+	_add(Vector3(20, 0.5, 175), 6.0)
+	_add(Vector3(6, 0.5, 108))
 
 
 ## Vertical loop starting at `entry` heading `f` (horizontal), drifting
@@ -492,11 +499,23 @@ func _layout_skyline() -> void:
 	_add(Vector3(272, 3, 196), -8.0)
 	# Long ceiling run: about 90 m upside down.
 	_add_ceiling_run(Vector3(250, 4, 198), Vector3(66, 4, 194), 3)
-	# Swing left, back down to the start straight.
-	_add(Vector3(40, 3, 186), -10.0)
-	_add(Vector3(14, 2, 160), -18.0)
-	_add(Vector3(3, 1, 118), -8.0)
-	_add(Vector3(0, 0.5, 80))
+	# Long level straight west (room for a space jump), then a wide loop
+	# out to the west and back to the start straight.
+	_add(Vector3(20, 3.5, 194))
+	_add(Vector3(-40, 3.5, 194))
+	_add(Vector3(-100, 3.5, 194))
+	_add(Vector3(-150, 3.5, 194))
+	# Right-hand U-turn (R 40) round (-150, 154), then back east.
+	for k in range(1, 6):
+		var ph := deg_to_rad(30.0 * k)
+		_add(Vector3(-150.0 - 40.0 * sin(ph), 3.0 - 0.3 * k, 154.0 + 40.0 * cos(ph)), [6.0, 12.0, 15.0, 12.0, 6.0][k - 1])
+	_add(Vector3(-110, 1.4, 114))
+	_add(Vector3(-70, 1.2, 114))
+	# Left-hand turn (R 36) round (-36, 78) onto the start straight.
+	_add(Vector3(-36, 1, 114), -4.0)
+	_add(Vector3(-18, 0.7, 109.2), -8.0)
+	_add(Vector3(-4.8, 0.5, 96.0), -8.0)
+	_add(Vector3(0, 0.3, 78))
 
 
 func _sample_spline() -> void:
@@ -950,6 +969,9 @@ func _magnet_site_ok(i: int) -> bool:
 	for m in magnet_indices:
 		if absi(posmod(i - m + count / 2, count) - count / 2) < n + 60:
 			return false
+	for w in wormhole_indices:   # never inside a wormhole's skipped stretch
+		if i + n + 20 > w - 20 and i < w + WORMHOLE_SKIP + 40:
+			return false
 	return true
 
 
@@ -1028,11 +1050,11 @@ func _fork_site_ok(a: int) -> bool:
 		return false
 	for k in range(-10, n + 12, 3):
 		var j := a + k
-		if near_feature(j, 8) or near_trapdoor(j, 10) or has_lower(j) or ups[j].y < 0.93 \
+		if near_feature(j, 8) or near_trapdoor(j, 10) or has_lower(j) or ups[j].y < 0.97 \
 				or in_tunnel(j) or is_gap(j) or distance_to_gap(j) < 20.0 \
 				or _near_space_gap(j, 14) or _near_magnet(j, 14) or _near_wormhole(j, 14) \
 				or _other_road_near(j, 42.0) \
-				or fwds[j].angle_to(fwds[wrapi_idx(j + 3)]) > 0.14:   # keeps the inner branch's radius above ~40 m
+				or fwds[j].angle_to(fwds[wrapi_idx(j + 3)]) > 0.14:   # gentle bends only: branches stay clear of walls and banking
 			return false
 	for w in wormhole_indices:
 		if a + n + 20 > w - 20 and a < w + WORMHOLE_SKIP + 40:
@@ -1155,7 +1177,7 @@ func _build_magnets() -> void:
 
 func _space_site_ok(i: int) -> bool:
 	var back := SPACE_RAMP_SAMPLES + 14
-	var fwd_n := SPACE_GAP_SAMPLES + 20
+	var fwd_n := SPACE_GAP_SAMPLES + 44   # landing room: a boosting car flies a long way in low gravity
 	if i < back + 40 or i + fwd_n > count - 60:
 		return false  # keep clear of the start grid and line
 	for k in range(-back, fwd_n, 3):
@@ -1167,12 +1189,12 @@ func _space_site_ok(i: int) -> bool:
 	# Nearly straight and level over the whole stretch.
 	var a := fwds[wrapi_idx(i - SPACE_RAMP_SAMPLES - 4)]
 	var b := fwds[wrapi_idx(i + SPACE_GAP_SAMPLES + 6)]
-	if a.dot(b) < 0.93:
+	if a.dot(b) < 0.985:
 		return false
 	if absf(points[wrapi_idx(i + fwd_n)].y - points[wrapi_idx(i - back)].y) > 9.0:
 		return false
 	for g in space_gaps:
-		if absi(posmod(i - g.x + count / 2, count) - count / 2) < 60:
+		if absi(posmod(i - g.x + count / 2, count) - count / 2) < 300:
 			return false
 	return true
 
@@ -1492,7 +1514,7 @@ func _build_orbs() -> void:
 ## True within `margin` samples of a boost pad.
 func _near_space_gap(i: int, margin: int) -> bool:
 	for g in space_gaps:
-		if posmod(i - (g.x - SPACE_RAMP_SAMPLES - margin), count) <= posmod(g.y - g.x, count) + SPACE_RAMP_SAMPLES + 2 * margin:
+		if posmod(i - (g.x - SPACE_RAMP_SAMPLES - margin), count) <= posmod(g.y - g.x, count) + SPACE_RAMP_SAMPLES + 2 * margin + SPACE_LAND_SAMPLES:
 			return true
 	return false
 
