@@ -29,6 +29,9 @@ func _init(t: Track, lane_offset: float, skill_level: float) -> void:
 	_wander = randf() * TAU
 
 
+var _fork_side := {}   ## fork index -> -1 (left, boost pads) or +1 (right, orb)
+
+
 func update(car: Car, dt: float) -> void:
 	var idx := car.track_index
 	var pos := car.global_position
@@ -45,6 +48,12 @@ func update(car: Car, dt: float) -> void:
 	var look := 9.0 + speed * 0.5
 	var ti := track.index_ahead(idx, look)
 	var target := track.path_point(ti, pos, idx) + track.right(ti) * my_lane
+	var fk := track.fork_at(ti)
+	if fk >= 0:
+		# Pick a branch for this fork (once) and follow it.
+		if not _fork_side.has(fk):
+			_fork_side[fk] = -1.0 if randf() < 0.5 else 1.0
+		target += track.right(ti) * track.fork_offset(ti) * float(_fork_side[fk])
 	var local := b.transposed() * (target - pos)
 	var ang := atan2(local.x, -local.z)
 	car.in_steer = clampf(ang * 2.4, -1.0, 1.0)

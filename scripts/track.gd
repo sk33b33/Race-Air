@@ -86,6 +86,13 @@ const WORMHOLE_FRACTIONS := [0.12, 0.40, 0.67]
 const WORMHOLE_SKIP := 70
 var wormhole_indices: Array[int] = []
 var wormholes: Array[Wormhole] = []
+## Forks: (start, end) samples where the road splits into two parallel roads
+## (left = boost pads, right = electric orb) and comes back together.
+const FORK_RAMP := 22          ## samples to pull apart / come back together
+const FORK_MID := 12           ## samples run side by side
+const FORK_SHIFT := 12.0       ## m each branch centre moves off the centre line
+const FORK_FRACTIONS := [0.1, 0.33, 0.55, 0.78]
+var fork_ranges: Array[Vector2i] = []
 const SPACE_GAP_FRACTIONS := [0.28, 0.58, 0.86]
 const SPACE_GAP_SAMPLES := 13        ## gap length: 26 m
 const SPACE_RAMP_SAMPLES := 7        ## launch wedge length before the lip
@@ -103,6 +110,7 @@ func build() -> void:
 	add_to_group("gfx")
 	_sample_spline()
 	_find_gap()
+	_find_forks()
 	_find_space_gaps()
 	_find_magnets()
 	_find_wormholes()
@@ -116,6 +124,7 @@ func build() -> void:
 	_build_space_ramps()
 	_build_magnets()
 	_build_wormholes()
+	_build_forks()
 	_build_orbs()
 	_build_start_arch()
 	_build_start_grid()
@@ -934,7 +943,7 @@ func _magnet_site_ok(i: int) -> bool:
 	for k in range(-10, n + 10, 3):
 		var j := wrapi_idx(i + k)
 		if near_feature(j, 12) or near_trapdoor(j, 14) or has_lower(j) or ups[j].y < 0.92 or in_tunnel(j) \
-				or is_gap(j) or _near_space_gap(j, 16) or _road_above_or_below(j):
+				or is_gap(j) or _near_space_gap(j, 16) or _road_above_or_below(j) or _near_fork(j, 16):
 			return false
 		if posmod(gap_end + 24 - j, count) <= posmod(gap_end - gap_start, count) + 24 + 80:
 			return false
@@ -942,6 +951,134 @@ func _magnet_site_ok(i: int) -> bool:
 		if absi(posmod(i - m + count / 2, count) - count / 2) < n + 60:
 			return false
 	return true
+
+
+## ---- forks -------------------------------------------------------------
+
+func fork_length() -> int:
+	return 2 * FORK_RAMP + FORK_MID
+
+
+## Index of the fork whose zone contains sample i, or -1.
+func fork_at(i: int) -> int:
+	i = posmod(i, count)
+	for n in fork_ranges.size():
+		if i >= fork_ranges[n].x and i <= fork_ranges[n].y:
+			return n
+	return -1
+
+
+func in_fork(i: int) -> bool:
+	return fork_at(i) >= 0
+
+
+## How far (m, >= 0) each branch centre sits off the centre line at sample i.
+func fork_offset(i: int) -> float:
+	var n := fork_at(i)
+	if n < 0:
+		return 0.0
+	var r := fork_ranges[n]
+	i = posmod(i, count)
+	var d := minf(float(i - r.x), float(r.y - i)) / float(FORK_RAMP)
+	var t := clampf(d, 0.0, 1.0)
+	return FORK_SHIFT * t * t * (3.0 - 2.0 * t)   # smoothstep
+
+
+## Branch sides to build / drive at sample i: [0] on the single road,
+## [-1, 1] (left, right) inside a fork.
+func _fork_sides(i: int) -> Array:
+	return [-1.0, 1.0] if in_fork(i) else [0.0]
+
+
+## True within `margin` samples of a fork zone.
+func _near_fork(i: int, margin: int) -> bool:
+	for r in fork_ranges:
+		if posmod(i - (r.x - margin), count) <= (r.y - r.x) + 2 * margin:
+			return true
+	return false
+
+
+func _find_forks() -> void:
+	fork_ranges.clear()
+	for f in FORK_FRACTIONS:
+		var i := int(f * count)
+		for _try in count / 3:
+			if _fork_site_ok(i):
+				fork_ranges.append(Vector2i(i, i + fork_length()))
+				break
+			i = wrapi_idx(i + 3)
+
+
+## Another stretch of road within `dist` m (in the ground plane) that is not
+## this one: crossings would run into a branch.
+func _other_road_near(i: int, dist: float) -> bool:
+	var p := points[i]
+	for j in range(0, count, 2):
+		if absi(j - i) < 40 or absi(j - i) > count - 40:
+			continue
+		var q := points[j]
+		if Vector2(p.x - q.x, p.z - q.z).length() < dist:
+			return true
+	return false
+
+
+func _fork_site_ok(a: int) -> bool:
+	var n := fork_length()
+	if a < 60 or a + n + 30 > count - 60:
+		return false
+	for k in range(-10, n + 12, 3):
+		var j := a + k
+		if near_feature(j, 8) or near_trapdoor(j, 10) or has_lower(j) or ups[j].y < 0.93 \
+				or in_tunnel(j) or is_gap(j) or distance_to_gap(j) < 20.0 \
+				or _near_space_gap(j, 14) or _near_magnet(j, 14) or _near_wormhole(j, 14) \
+				or _other_road_near(j, 42.0) \
+				or fwds[j].angle_to(fwds[wrapi_idx(j + 3)]) > 0.14:   # keeps the inner branch's radius above ~40 m
+			return false
+	for w in wormhole_indices:
+		if a + n + 20 > w - 20 and a < w + WORMHOLE_SKIP + 40:
+			return false
+	for r in fork_ranges:
+		if absi(r.x - a) < n + 60:
+			return false
+	return true
+
+
+## Signs over each branch, boost pads on the left one, an electric orb in
+## the right one.
+func _build_forks() -> void:
+	for r in fork_ranges:
+		var mid := r.x + FORK_RAMP + FORK_MID / 2
+		var sign_i := r.x + FORK_RAMP
+		var half := WIDTH * 0.5
+		for side in [-1.0, 1.0]:
+			var col: Color = Color(0.1, 0.9, 1.0) if side < 0.0 else Color(1.0, 0.3, 0.8)
+			var off: float = side * fork_offset(sign_i)
+			var base := point(sign_i) + right(sign_i) * off
+			var mat := _emissive(col, 4.0)
+			var bar := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(WIDTH + 1.0, 0.7, 0.7)
+			bar.mesh = bm
+			bar.material_override = mat
+			bar.transform = Transform3D(Basis.looking_at(fwd(sign_i), up_at(sign_i)), base + up_at(sign_i) * 9.0)
+			add_child(bar)
+			for ps in [-1.0, 1.0]:
+				var post := MeshInstance3D.new()
+				var pb := BoxMesh.new()
+				pb.size = Vector3(0.6, 9.0, 0.6)
+				post.mesh = pb
+				post.material_override = mat
+				post.position = base + right(sign_i) * (half + 0.4) * ps + up_at(sign_i) * 4.5
+				add_child(post)
+		# Left branch: two boost pad rows.
+		for k in [-4, 4]:
+			var pi: int = mid + int(k)
+			for lat in [-4.5, 4.5]:
+				_add_pad(pi, -fork_offset(pi) + lat)
+		# Right branch: an electric orb in the middle, dodgeable.
+		var orb := ElectricOrb.new()
+		add_child(orb)
+		orb.place(point(mid) + right(mid) * (fork_offset(mid) + 2.0), up_at(mid))
 
 
 func _find_wormholes() -> void:
@@ -957,7 +1094,7 @@ func _find_wormholes() -> void:
 
 func _wormhole_clear(j: int) -> bool:
 	return not (near_feature(j, 5) or near_trapdoor(j, 8) or has_lower(j) or ups[j].y < 0.88 or in_tunnel(j)
-			or is_gap(j) or distance_to_gap(j) < 14.0 or _near_space_gap(j, 10) or _near_magnet(j, 6) or _road_above_or_below(j))
+			or is_gap(j) or distance_to_gap(j) < 14.0 or _near_space_gap(j, 10) or _near_magnet(j, 6) or _road_above_or_below(j) or _near_fork(j, 12))
 
 
 func _wormhole_site_ok(a: int) -> bool:
@@ -974,7 +1111,7 @@ func _wormhole_site_ok(a: int) -> bool:
 	# so a wormhole never swallows a space jump, magnetic trap or the trapdoor.
 	for k in range(-52, WORMHOLE_SKIP + 12, 4):
 		var j := a + k
-		if _near_space_gap(j, 8) or _near_magnet(j, 8):
+		if _near_space_gap(j, 8) or _near_magnet(j, 8) or _near_fork(j, 12):
 			return false
 		if trapdoor.x >= 0 and j >= trapdoor.x - 20 and j <= lower_range.y + 75:
 			return false
@@ -1025,7 +1162,7 @@ func _space_site_ok(i: int) -> bool:
 		var j := wrapi_idx(i + k)
 		if posmod(gap_end + 24 - j, count) <= posmod(gap_end - gap_start, count) + 24 + 80:
 			return false  # the layout's own jump and its kick-up
-		if near_feature(j, 12) or near_trapdoor(j, 14) or has_lower(j) or ups[j].y < 0.92 or in_tunnel(j) or is_gap(j):
+		if near_feature(j, 12) or near_trapdoor(j, 14) or has_lower(j) or ups[j].y < 0.92 or in_tunnel(j) or is_gap(j) or _near_fork(j, 16):
 			return false
 	# Nearly straight and level over the whole stretch.
 	var a := fwds[wrapi_idx(i - SPACE_RAMP_SAMPLES - 4)]
@@ -1085,61 +1222,74 @@ func _build_road_and_walls() -> void:
 		if is_gap(i) and not is_gap_end(i):
 			dist += seg
 			continue
-		var li := points[i] - rights[i] * half
-		var ri := points[i] + rights[i] * half
-		var lj := points[j] - rights[j] * half
-		var rj := points[j] + rights[j] * half
-		var v0 := dist
-		var v1 := dist + seg
-		if in_tunnel(i) and in_tunnel(j):
-			# Tunnel: one surface that morphs from road + walls into a pipe.
-			var wi := tunnel_weight(i)
-			var wj := tunnel_weight(j)
-			var ci := points[i] + ups[i] * TUNNEL_RADIUS
-			var cj := points[j] + ups[j] * TUNNEL_RADIUS
-			for k in TUNNEL_SEGMENTS:
-				var p0 := -PI + TAU * k / TUNNEL_SEGMENTS
-				var p1 := -PI + TAU * (k + 1) / TUNNEL_SEGMENTS
-				var a := _tube_point(i, p0, wi)
-				var b := _tube_point(i, p1, wi)
-				var c := _tube_point(j, p1, wj)
-				var d := _tube_point(j, p0, wj)
-				var na := (ci - a).normalized() if wi > 0.05 else ups[i]
-				var nd := (cj - d).normalized() if wj > 0.05 else ups[j]
-				var u0 := float(k) / TUNNEL_SEGMENTS
-				var u1 := float(k + 1) / TUNNEL_SEGMENTS
-				_quad(tube, faces, a, b, c, d, na, nd, Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1))
+		var dist0 := dist
+		for fside in _fork_sides(i):
+			dist = dist0
+			var oi: float = fork_offset(i) * fside
+			var oj: float = fork_offset(j) * fside
+			var pi0 := points[i] + rights[i] * oi
+			var pj0 := points[j] + rights[j] * oj
+			var li := pi0 - rights[i] * half
+			var ri := pi0 + rights[i] * half
+			var lj := pj0 - rights[j] * half
+			var rj := pj0 + rights[j] * half
+			var v0 := dist
+			var v1 := dist + seg
+			if in_tunnel(i) and in_tunnel(j):
+				# Tunnel: one surface that morphs from road + walls into a pipe.
+				var wi := tunnel_weight(i)
+				var wj := tunnel_weight(j)
+				var ci := points[i] + ups[i] * TUNNEL_RADIUS
+				var cj := points[j] + ups[j] * TUNNEL_RADIUS
+				for k in TUNNEL_SEGMENTS:
+					var p0 := -PI + TAU * k / TUNNEL_SEGMENTS
+					var p1 := -PI + TAU * (k + 1) / TUNNEL_SEGMENTS
+					var a := _tube_point(i, p0, wi)
+					var b := _tube_point(i, p1, wi)
+					var c := _tube_point(j, p1, wj)
+					var d := _tube_point(j, p0, wj)
+					var na := (ci - a).normalized() if wi > 0.05 else ups[i]
+					var nd := (cj - d).normalized() if wj > 0.05 else ups[j]
+					var u0 := float(k) / TUNNEL_SEGMENTS
+					var u1 := float(k + 1) / TUNNEL_SEGMENTS
+					_quad(tube, faces, a, b, c, d, na, nd, Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1))
+				dist += seg
+				continue
+			if is_hole(i):
+				# Open deck (trapdoor / merge): walls only.
+				var hi0 := ups[i] * WALL_HEIGHT
+				var hj0 := ups[j] * WALL_HEIGHT
+				_quad(wall, faces, li, lj, lj + hj0, li + hi0, rights[i], rights[j], Vector2(v0, 0), Vector2(v1, 0), Vector2(v1, 1), Vector2(v0, 1))
+				_quad(wall, faces, ri, ri + hi0, rj + hj0, rj, -rights[i], -rights[j], Vector2(v0, 0), Vector2(v0, 1), Vector2(v1, 1), Vector2(v1, 0))
+				dist += seg
+				continue
+			for k in ROAD_STRIPS:
+				var u0 := float(k) / ROAD_STRIPS
+				var u1 := float(k + 1) / ROAD_STRIPS
+				_quad(road, faces, li.lerp(ri, u0), li.lerp(ri, u1), lj.lerp(rj, u1), lj.lerp(rj, u0), ups[i], ups[j],
+						Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1))
+			# Walls (inner faces), u = distance along, v = 0 bottom .. 1 top.
+			var hi := ups[i] * WALL_HEIGHT
+			var hj := ups[j] * WALL_HEIGHT
+			# Inside a fork the inner wall only stands once the two roads no
+			# longer overlap (otherwise the walls would cross each other).
+			var apart := absf(oi) >= half and absf(oj) >= half
+			if fside <= 0.0 or apart:
+				_quad(wall, faces, li, lj, lj + hj, li + hi, rights[i], rights[j], Vector2(v0, 0), Vector2(v1, 0), Vector2(v1, 1), Vector2(v0, 1))
+			if fside >= 0.0 or apart:
+				_quad(wall, faces, ri, ri + hi, rj + hj, rj, -rights[i], -rights[j], Vector2(v0, 0), Vector2(v0, 1), Vector2(v1, 1), Vector2(v1, 0))
+			# Deck underside: outer skirts and the bottom face (visual only),
+			# left out where the lower road comes up close underneath.
+			if float(_drop.get(i, 99.0)) < SLAB_DEPTH + 2.0:
+				dist += seg
+				continue
+			var di := -ups[i] * SLAB_DEPTH
+			var dj := -ups[j] * SLAB_DEPTH
+			_quad(under, no_collide, li, li + di, lj + dj, lj, -rights[i], -rights[j], Vector2(0, v0), Vector2(0.08, v0), Vector2(0.08, v1), Vector2(0, v1))
+			_quad(under, no_collide, ri, rj, rj + dj, ri + di, rights[i], rights[j], Vector2(1, v0), Vector2(1, v1), Vector2(0.92, v1), Vector2(0.92, v0))
+			_quad(under, no_collide, li + di, ri + di, rj + dj, lj + dj, -ups[i], -ups[j], Vector2(0.08, v0), Vector2(0.92, v0), Vector2(0.92, v1), Vector2(0.08, v1))
 			dist += seg
-			continue
-		if is_hole(i):
-			# Open deck (trapdoor / merge): walls only.
-			var hi0 := ups[i] * WALL_HEIGHT
-			var hj0 := ups[j] * WALL_HEIGHT
-			_quad(wall, faces, li, lj, lj + hj0, li + hi0, rights[i], rights[j], Vector2(v0, 0), Vector2(v1, 0), Vector2(v1, 1), Vector2(v0, 1))
-			_quad(wall, faces, ri, ri + hi0, rj + hj0, rj, -rights[i], -rights[j], Vector2(v0, 0), Vector2(v0, 1), Vector2(v1, 1), Vector2(v1, 0))
-			dist += seg
-			continue
-		for k in ROAD_STRIPS:
-			var u0 := float(k) / ROAD_STRIPS
-			var u1 := float(k + 1) / ROAD_STRIPS
-			_quad(road, faces, li.lerp(ri, u0), li.lerp(ri, u1), lj.lerp(rj, u1), lj.lerp(rj, u0), ups[i], ups[j],
-					Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1))
-		# Walls (inner faces), u = distance along, v = 0 bottom .. 1 top.
-		var hi := ups[i] * WALL_HEIGHT
-		var hj := ups[j] * WALL_HEIGHT
-		_quad(wall, faces, li, lj, lj + hj, li + hi, rights[i], rights[j], Vector2(v0, 0), Vector2(v1, 0), Vector2(v1, 1), Vector2(v0, 1))
-		_quad(wall, faces, ri, ri + hi, rj + hj, rj, -rights[i], -rights[j], Vector2(v0, 0), Vector2(v0, 1), Vector2(v1, 1), Vector2(v1, 0))
-		# Deck underside: outer skirts and the bottom face (visual only),
-		# left out where the lower road comes up close underneath.
-		if float(_drop.get(i, 99.0)) < SLAB_DEPTH + 2.0:
-			dist += seg
-			continue
-		var di := -ups[i] * SLAB_DEPTH
-		var dj := -ups[j] * SLAB_DEPTH
-		_quad(under, no_collide, li, li + di, lj + dj, lj, -rights[i], -rights[j], Vector2(0, v0), Vector2(0.08, v0), Vector2(0.08, v1), Vector2(0, v1))
-		_quad(under, no_collide, ri, rj, rj + dj, ri + di, rights[i], rights[j], Vector2(1, v0), Vector2(1, v1), Vector2(0.92, v1), Vector2(0.92, v0))
-		_quad(under, no_collide, li + di, ri + di, rj + dj, lj + dj, -ups[i], -ups[j], Vector2(0.08, v0), Vector2(0.92, v0), Vector2(0.92, v1), Vector2(0.08, v1))
-		dist += seg
+		dist = dist0 + seg
 	# Far lip of the trapdoor: a face down from the deck edge, so cars that
 	# fly the open trapdoor at speed hit it and drop instead of skimming over.
 	if trapdoor.x >= 0:
@@ -1279,52 +1429,58 @@ func _build_boost_pads() -> void:
 	var shader := load("res://shaders/boost_pad.gdshader")
 	for f in BOOST_PAD_FRACTIONS:
 		var i := int(f * count)
-		while near_feature(i, 12) or is_gap(i) or near_trapdoor(i, 10) or _near_space_gap(i, 24) or _near_magnet(i, 6) or _near_wormhole(i, 12):
+		while near_feature(i, 12) or is_gap(i) or near_trapdoor(i, 10) or _near_space_gap(i, 24) or _near_magnet(i, 6) or _near_wormhole(i, 12) or _near_fork(i, 6):
 			i = wrapi_idx(i + 5)
 		for lateral in [-4.5, 4.5]:
-			var mi := MeshInstance3D.new()
-			var pm := PlaneMesh.new()
-			pm.size = Vector2(4.0, 6.0)
-			var mat := ShaderMaterial.new()
-			mat.shader = shader
-			pm.material = mat
-			mi.mesh = pm
-			var xf := Transform3D(Basis.looking_at(fwd(i), up_at(i)), point(i) + right(i) * lateral + up_at(i) * 0.04)
-			mi.transform = xf
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mi)
-			var area := BoostPad.new()
-			area.transform = xf
-			add_child(area)
-			# A column of light so pads show from far away.
-			var col := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.35
-			cm.bottom_radius = 1.0
-			cm.height = 7.0
-			cm.radial_segments = 12
-			cm.cap_top = false
-			cm.cap_bottom = false
-			var cmat := ShaderMaterial.new()
-			cmat.shader = load("res://shaders/headlight_beam.gdshader")
-			cmat.set_shader_parameter("color", Color(1.0, 0.55, 0.1))
-			cmat.set_shader_parameter("intensity", 0.7)
-			cmat.set_shader_parameter("beam_length", 7.0)
-			cm.material = cmat
-			col.mesh = cm
-			col.transform = Transform3D(xf.basis, xf.origin + up_at(i) * 3.5)
-			col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(col)
+			_add_pad(i, lateral)
 
 
 ## Electric orbs hovering over the road. Each one covers a small part of the
 ## width, so there is always a clear lane. Only on upright, plain road.
+func _add_pad(i: int, lateral: float) -> void:
+	var shader := load("res://shaders/boost_pad.gdshader")
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(4.0, 6.0)
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	pm.material = mat
+	mi.mesh = pm
+	var xf := Transform3D(Basis.looking_at(fwd(i), up_at(i)), point(i) + right(i) * lateral + up_at(i) * 0.04)
+	mi.transform = xf
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var area := BoostPad.new()
+	area.transform = xf
+	add_child(area)
+	# A column of light so pads show from far away.
+	var col := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.35
+	cm.bottom_radius = 1.0
+	cm.height = 7.0
+	cm.radial_segments = 12
+	cm.cap_top = false
+	cm.cap_bottom = false
+	var cmat := ShaderMaterial.new()
+	cmat.shader = load("res://shaders/headlight_beam.gdshader")
+	cmat.set_shader_parameter("color", Color(1.0, 0.55, 0.1))
+	cmat.set_shader_parameter("intensity", 0.7)
+	cmat.set_shader_parameter("beam_length", 7.0)
+	cm.material = cmat
+	col.mesh = cm
+	col.transform = Transform3D(xf.basis, xf.origin + up_at(i) * 3.5)
+	col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(col)
+
+
+
 func _build_orbs() -> void:
 	orb_indices.clear()
 	for k in ORB_FRACTIONS.size():
 		var i := int(ORB_FRACTIONS[k] * count)
 		var guard := 0
-		while guard < 80 and (near_feature(i, 16) or is_gap(i) or _near_space_gap(i, 24) or _near_magnet(i, 8) or _near_wormhole(i, 12) or near_trapdoor(i, 14) or ups[i].y < 0.8 or _near_pad(i, 14)):
+		while guard < 80 and (near_feature(i, 16) or is_gap(i) or _near_space_gap(i, 24) or _near_magnet(i, 8) or _near_wormhole(i, 12) or _near_fork(i, 8) or near_trapdoor(i, 14) or ups[i].y < 0.8 or _near_pad(i, 14)):
 			i = wrapi_idx(i + 4)
 			guard += 1
 		orb_indices.append(i)
@@ -1495,18 +1651,21 @@ func _build_rails() -> void:
 				continue
 			if in_tunnel(i) and in_tunnel(j):
 				continue  # the tunnel's own surface replaces walls and rails
-			var ci: Vector3 = points[i] + rights[i] * (WIDTH * 0.5) * sd[0] + ups[i] * WALL_HEIGHT
-			var cj: Vector3 = points[j] + rights[j] * (WIDTH * 0.5) * sd[0] + ups[j] * WALL_HEIGHT
-			for k in segs:
-				var a0 := TAU * k / segs
-				var a1 := TAU * (k + 1) / segs
-				var ni0 := rights[i] * cos(a0) + ups[i] * sin(a0)
-				var ni1 := rights[i] * cos(a1) + ups[i] * sin(a1)
-				var nj0 := rights[j] * cos(a0) + ups[j] * sin(a0)
-				var nj1 := rights[j] * cos(a1) + ups[j] * sin(a1)
-				for vn in [[ci, ni0], [cj, nj0], [cj, nj1], [ci, ni0], [cj, nj1], [ci, ni1]]:
-					st.set_normal(vn[1])
-					st.add_vertex(vn[0] + vn[1] * radius)
+			for fside in _fork_sides(i):
+				if fside != 0.0 and sd[0] * fside < 0.0 and (fork_offset(i) < WIDTH * 0.5 or fork_offset(j) < WIDTH * 0.5):
+					continue   # inner rail only once the two roads are apart
+				var ci: Vector3 = points[i] + rights[i] * ((WIDTH * 0.5) * sd[0] + fork_offset(i) * fside) + ups[i] * WALL_HEIGHT
+				var cj: Vector3 = points[j] + rights[j] * ((WIDTH * 0.5) * sd[0] + fork_offset(j) * fside) + ups[j] * WALL_HEIGHT
+				for k in segs:
+					var a0 := TAU * k / segs
+					var a1 := TAU * (k + 1) / segs
+					var ni0 := rights[i] * cos(a0) + ups[i] * sin(a0)
+					var ni1 := rights[i] * cos(a1) + ups[i] * sin(a1)
+					var nj0 := rights[j] * cos(a0) + ups[j] * sin(a0)
+					var nj1 := rights[j] * cos(a1) + ups[j] * sin(a1)
+					for vn in [[ci, ni0], [cj, nj0], [cj, nj1], [ci, ni0], [cj, nj1], [ci, ni1]]:
+						st.set_normal(vn[1])
+						st.add_vertex(vn[0] + vn[1] * radius)
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
 		var mat := ShaderMaterial.new()
@@ -1521,7 +1680,7 @@ func _build_rails() -> void:
 func _build_pylons() -> void:
 	var cols := []
 	for i in range(0, count, PYLON_EVERY):
-		if is_gap(i) or not is_upright(i) or _road_above_or_below(i) or has_lower(i):
+		if is_gap(i) or not is_upright(i) or _road_above_or_below(i) or has_lower(i) or in_fork(i):
 			continue
 		cols.append(i)
 	# The lower road's own columns (skipped where other road lies below).
@@ -1665,7 +1824,7 @@ func _build_rings() -> void:
 	var colors := [Color(0.1, 0.9, 1.0), Color(1.0, 0.3, 0.8)]
 	for n in RING_FRACTIONS.size():
 		var i := int(RING_FRACTIONS[n] * count)
-		if is_gap(i) or distance_to_gap(i) < 60.0 or near_feature(i, 25) or _near_space_gap(i, 30) or _near_magnet(i, 20) or _near_wormhole(i, 18):
+		if is_gap(i) or distance_to_gap(i) < 60.0 or near_feature(i, 25) or _near_space_gap(i, 30) or _near_magnet(i, 20) or _near_wormhole(i, 18) or _near_fork(i, 24):
 			continue
 		for layer in 2:
 			var tm := TorusMesh.new()

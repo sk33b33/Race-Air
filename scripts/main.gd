@@ -64,6 +64,7 @@ var _orb_test := false
 var _space_test := false
 var _magnet_test := false
 var _worm_test := false
+var _fork_test := false
 const DEMO_RESPAWN := 1.0
 const DEMO_REACH := 4.6     ## m between car centres that counts as a hit (bodies are 3.9 m long)
 var _intro_t := 0.0
@@ -210,6 +211,9 @@ func _ready() -> void:
 		elif arg == "--orbtest":
 			_orb_test = true
 			_autotest = true
+		elif arg == "--forktest":
+			_fork_test = true
+			_autotest = true
 		elif arg == "--wormtest":
 			_worm_test = true
 			_autotest = true
@@ -314,7 +318,7 @@ func _ready() -> void:
 	elif _demo_test:
 		start_match(3, 3, true)
 		countdown = 0.7
-	elif _orb_test or _space_test or _magnet_test or _worm_test:
+	elif _orb_test or _space_test or _magnet_test or _worm_test or _fork_test:
 		start_match(3, 3, true)
 		countdown = 0.7
 	elif _champ_test:
@@ -396,6 +400,13 @@ func _ready() -> void:
 			camera.global_position = wp - track.fwd(wh.entry) * 30.0 + track.up_at(wh.entry) * 3.0
 			camera.look_at(wp, Vector3.UP)
 			camera.fov = 70.0
+		if "--forkcam" in OS.get_cmdline_user_args() and not track.fork_ranges.is_empty():
+			camera.fixed = true
+			var fr: Vector2i = track.fork_ranges[0]
+			var fm: int = fr.x + Track.FORK_RAMP + Track.FORK_MID / 2
+			camera.global_position = track.point(fr.x - 4) + track.up_at(fr.x) * 14.0 - track.fwd(fr.x) * 18.0
+			camera.look_at(track.point(fm) + Vector3.UP * 2.0, Vector3.UP)
+			camera.fov = 75.0
 		if "--spacecam" in OS.get_cmdline_user_args() and not track.space_gaps.is_empty():
 			camera.fixed = true
 			var sg: Vector2i = track.space_gaps[0]
@@ -1236,6 +1247,8 @@ func respawn_car(car: Car, start_speed := 24.0) -> void:
 	if _autotest:
 		print("[respawn] %s at idx=%d pos=%s y=%.1f" % [car.display_name, car.track_index, str(car.global_position.snapped(Vector3.ONE)), car.global_position.y])
 	var i := car.safe_index
+	if track.in_fork(i):
+		i = track.fork_ranges[track.fork_at(i)].x - 12   # not between the branches
 	if track.distance_to_gap(i) < 90.0 or track.is_gap(i):
 		i = track.wrapi_idx(track.next_gap_start(i) - 60)  # give a run-up for the jump
 	else:
@@ -1403,6 +1416,9 @@ func _run_tests(dt: float) -> void:
 		if _worm_test:
 			_worm_test_step()
 			return
+		if _fork_test:
+			_fork_test_step()
+			return
 		if _trap_test:
 			_trap_test_step()
 			return
@@ -1558,6 +1574,88 @@ func _orb_test_step() -> void:
 				print("[orb] two seconds later: %.1f m/s, shocks=%d  %s" % [c.linear_velocity.length(), c.shocks_taken, _orb_fail])
 				print("[orb] RESULT ", "PASS" if ok else "FAIL")
 				get_tree().quit(0 if ok else 1)
+
+
+var _fk_phase := 0
+var _fk_t := 0.0
+var _fk_n := 0
+var _fk_side := -1.0
+var _fk_fail := ""
+var _fk_mid_lat := 0.0
+var _fk_off := 0
+var _fk_resp0 := 0
+const FORK_MID_IDX := Track.FORK_RAMP + Track.FORK_MID / 2
+
+
+## Headless check of every fork: a scripted car drives each branch (left,
+## then right) from before the split to after the merge. It must stay on a
+## road (wheels down, no respawn), sit about FORK_SHIFT off the centre line
+## in the middle, and come out with race progress advanced normally.
+func _fork_test_step() -> void:
+	if state != State.RACING:
+		return
+	var dt := get_physics_process_delta_time()
+	_fk_t += dt
+	var c: Car = cars[0]
+	if track.fork_ranges.is_empty():
+		print("[fork] RESULT PASS (this layout has no clear stretch for a fork)")
+		get_tree().quit(0)
+		return
+	if _fk_n >= track.fork_ranges.size():
+		print("[fork] RESULT PASS")
+		get_tree().quit(0)
+		return
+	var r: Vector2i = track.fork_ranges[_fk_n]
+	var bs := c.global_transform.basis.orthonormalized()
+	var ti := track.index_ahead(c.track_index, 12.0)
+	var target := track.point(ti) + track.right(ti) * track.fork_offset(ti) * _fk_side
+	var tl := bs.transposed() * (target - c.global_position)
+	var pursuit := clampf(atan2(tl.x, -tl.z) * 2.4, -1.0, 1.0)
+	match _fk_phase:
+		0:
+			var i := track.wrapi_idx(r.x - 25)
+			for k in range(1, cars.size()):
+				cars[k].locked = true
+				cars[k].controller = null
+			c.controller = null
+			c.locked = false
+			c.respawn(track.spawn_transform(i, 0.0, 1.0), track.fwd(i) * 40.0)
+			c.track_index = i
+			c.safe_index = i
+			_fk_resp0 = c.respawns
+			_fk_mid_lat = 0.0
+			print("[fork] fork %d/%d samples %d..%d, driving the %s branch" % [_fk_n + 1, track.fork_ranges.size(), r.x, r.y, "left" if _fk_side < 0.0 else "right"])
+			_fk_phase = 1
+			_fk_t = 0.0
+		1:
+			c.in_throttle = 0.7 if c.linear_velocity.length() > 40.0 else 1.0
+			c.in_steer = pursuit
+			var mid := r.x + FORK_MID_IDX
+			if absi(c.track_index - mid) <= 1:
+				_fk_mid_lat = (c.global_position - track.point(c.track_index)).dot(track.right(c.track_index))
+			if c.respawns != _fk_resp0:
+				_fk_fail = "respawned inside the fork"
+			elif c.global_position.y < track.point(c.track_index).y - 6.0:
+				_fk_fail = "fell off the branch at sample %d" % c.track_index
+			elif _fk_t > 0.4 and c.track_index > r.y + 15 and c.track_index < r.y + 60:
+				var want := _fk_side * Track.FORK_SHIFT
+				print("[fork]   mid-fork lateral %.1f m (want %.1f), out at sample %d, wheels %d" % [_fk_mid_lat, want, c.track_index, c.wheels_on])
+				if absf(_fk_mid_lat - want) > 5.0:
+					_fk_fail = "was %.1f m off the centre line mid-fork, expected %.1f" % [_fk_mid_lat, want]
+				elif c.wheels_on < 3:
+					_fk_fail = "not on the road after the merge"
+				elif _fk_side < 0.0:
+					_fk_side = 1.0
+					_fk_phase = 0
+				else:
+					_fk_side = -1.0
+					_fk_n += 1
+					_fk_phase = 0
+			elif _fk_t > 12.0:
+				_fk_fail = "never got through the fork"
+	if _fk_fail != "":
+		print("[fork] RESULT FAIL (%s)" % _fk_fail)
+		get_tree().quit(1)
 
 
 var _wm_phase := 0

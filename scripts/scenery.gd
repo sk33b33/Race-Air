@@ -91,7 +91,7 @@ static func _scaled_basis(x: Vector3, y: Vector3, z: Vector3, s: Vector3) -> Bas
 func _clear_spot(i: int, margin: int) -> bool:
 	if not track.is_upright(i) or track.near_feature(i, margin):
 		return false
-	if track.is_gap(i) or track.distance_to_gap(i) < 12.0:
+	if track.is_gap(i) or track.distance_to_gap(i) < 12.0 or track._near_fork(i, 6):
 		return false
 	if i < 8 or i > track.count - 10:  # keep the start gantry clear
 		return false
@@ -163,7 +163,7 @@ func _build_barrier_posts() -> void:
 	var caps := {-1.0: [], 1.0: []}
 	for i in range(0, track.count, step):
 		var j := (i + 1) % track.count
-		if (track.is_gap(i) and not track.is_gap_end(i)) or track.is_hole(i) \
+		if (track.is_gap(i) and not track.is_gap_end(i)) or track.is_hole(i) or track.in_fork(i) \
 				or (track.in_tunnel(i) and track.in_tunnel(j)):
 			continue
 		var u := track.up_at(i)
@@ -296,7 +296,7 @@ func _build_deck_ribs() -> void:
 	var xforms := []
 	var cols := []
 	for i in range(0, track.count, RIB_EVERY):
-		if (track.is_gap(i) and not track.is_gap_end(i)) or track.in_tunnel(i):
+		if (track.is_gap(i) and not track.is_gap_end(i)) or track.in_tunnel(i) or track.in_fork(i):
 			continue
 		var u := track.up_at(i)
 		var pos := track.point(i) - u * (Track.SLAB_DEPTH + 0.03)
