@@ -355,7 +355,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		# Heavy drag along the surface (not the fall), so the car coasts to
 		# a crawl instead of floating.
 		var along := v.dot(g_dir) * g_dir
-		v = along + (v - along) * exp(-1.5 * dt)
+		v = along + (v - along) * exp(-0.9 * dt)
 
 	if grounded:
 		# Surface following: when the road normal turns (loop, corkscrew,

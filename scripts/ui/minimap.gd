@@ -15,6 +15,7 @@ var _player: Car
 var _ghost := Vector3.INF
 var _start := Vector2.ZERO
 var _start_dir := Vector2.UP
+var _branches: Array[PackedVector2Array] = []   ## the two roads of every fork, drawn over the centre line
 
 
 func _ready() -> void:
@@ -29,6 +30,14 @@ func set_track(track: Track) -> void:
 		var p := track.point(i)
 		pts.append(Vector2(p.x, p.z))
 	_outline = pts
+	_branches.clear()
+	for r in track.fork_ranges:
+		for side in [-1.0, 1.0]:
+			var br := PackedVector2Array()
+			for i in range(r.x, r.y + 1, 2):
+				var q: Vector3 = track.point(i) + track.right(i) * track.fork_offset(i) * side
+				br.append(Vector2(q.x, q.z))
+			_branches.append(br)
 	var p0 := track.point(0)
 	_start = Vector2(p0.x, p0.z)
 	var f := track.fwd(0)
@@ -76,6 +85,12 @@ func _draw() -> void:
 	line.append(line[0])
 	draw_polyline(line, Color(Neon.CYAN, 0.18), 9.0, true)
 	draw_polyline(line, Color(Neon.CYAN, 0.85), 2.5, true)
+	# Forks: the two branches, spread wider than the real 12 m so they read.
+	for br in _branches:
+		var bl := PackedVector2Array()
+		for p in br:
+			bl.append(_to_map(p.x, p.y))
+		draw_polyline(bl, Color(Neon.CYAN, 0.85), 2.5, true)
 	# Start line: short bar across the track.
 	var s := _to_map(_start.x, _start.y)
 	var across := Vector2(-_start_dir.y, _start_dir.x) * 7.0

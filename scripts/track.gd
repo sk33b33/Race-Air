@@ -27,6 +27,7 @@ const BOOST_PAD_FRACTIONS := [0.03, 0.30, 0.47, 0.62, 0.9]
 const ORB_FRACTIONS := [0.10, 0.19, 0.38, 0.54, 0.70, 0.84]   ## where electric orbs hover (lap fractions)
 const ORB_LATERAL := [-4.5, 3.5, 0.0, -3.0, 4.5, -1.0]      ## sideways offset per orb: always a free lane
 var orb_indices: Array[int] = []
+var orb_spots: Array[Vector2] = []   ## (sample, lateral offset m) of every orb, fork ones included; the AI steers round them
 
 ## Circuits. `layout` picks which one build() makes (Profile.track).
 const LAYOUT_NAMES := ["SKYLINE CIRCUIT", "SPIRAL HEIGHTS", "CROSSOVER"]
@@ -1068,6 +1069,7 @@ func _fork_site_ok(a: int) -> bool:
 ## Signs over each branch, boost pads on the left one, an electric orb in
 ## the right one.
 func _build_forks() -> void:
+	orb_spots.clear()
 	for r in fork_ranges:
 		var mid := r.x + FORK_RAMP + FORK_MID / 2
 		var sign_i := r.x + FORK_RAMP
@@ -1101,6 +1103,7 @@ func _build_forks() -> void:
 		var orb := ElectricOrb.new()
 		add_child(orb)
 		orb.place(point(mid) + right(mid) * (fork_offset(mid) + 2.0), up_at(mid))
+		orb_spots.append(Vector2(mid, fork_offset(mid) + 2.0))
 
 
 func _find_wormholes() -> void:
@@ -1502,13 +1505,28 @@ func _build_orbs() -> void:
 	for k in ORB_FRACTIONS.size():
 		var i := int(ORB_FRACTIONS[k] * count)
 		var guard := 0
-		while guard < 80 and (near_feature(i, 16) or is_gap(i) or _near_space_gap(i, 24) or _near_magnet(i, 8) or _near_wormhole(i, 12) or _near_fork(i, 8) or near_trapdoor(i, 14) or ups[i].y < 0.8 or _near_pad(i, 14)):
+		while guard < 80 and (near_feature(i, 16) or is_gap(i) or _near_space_gap(i, 24) or _near_magnet(i, 8) or _near_wormhole(i, 12) or _near_fork(i, 8) or near_trapdoor(i, 14) or ups[i].y < 0.8 or _near_pad(i, 14) or _in_bend(i, 10) or _near_orb(i, 40)):
 			i = wrapi_idx(i + 4)
 			guard += 1
 		orb_indices.append(i)
 		var orb := ElectricOrb.new()
 		add_child(orb)
 		orb.place(point(i) + right(i) * ORB_LATERAL[k], up_at(i))
+		orb_spots.append(Vector2(i, ORB_LATERAL[k]))
+
+
+## True within `margin` samples of an orb already placed.
+func _near_orb(i: int, margin: int) -> bool:
+	for o in orb_spots:
+		if absi(posmod(i - int(o.x) + count / 2, count) - count / 2) < margin:
+			return true
+	return false
+
+
+## True where the road turns noticeably within `n` samples either side: an
+## orb there can't be steered round at speed.
+func _in_bend(i: int, n: int) -> bool:
+	return fwds[wrapi_idx(i - n)].angle_to(fwds[wrapi_idx(i + n)]) > 0.18
 
 
 ## True within `margin` samples of a boost pad.

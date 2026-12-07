@@ -1442,7 +1442,7 @@ func _run_tests(dt: float) -> void:
 			print("[autotest] demolitions: %d" % demos)
 			print("[autotest] sounds played: ", sound.play_counts, "  music: ", sound._music_current)
 			for c in _sorted_cars():
-				print("[autotest]   %d. %s time=%s respawns=%d jumps=%d double=%d" % [c.place, c.display_name, Hud.format_time(c.finish_time), c.respawns, c.jumps_done, c.double_jumps_done])
+				print("[autotest]   %d. %s time=%s respawns=%d shocks=%d jumps=%d double=%d" % [c.place, c.display_name, Hud.format_time(c.finish_time), c.respawns, c.shocks_taken, c.jumps_done, c.double_jumps_done])
 			get_tree().quit(0 if state == State.DONE else 1)
 	elif _mechtest:
 		_mech_step()

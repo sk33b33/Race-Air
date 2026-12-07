@@ -29,6 +29,7 @@ func _init(t: Track, lane_offset: float, skill_level: float) -> void:
 	_wander = randf() * TAU
 
 
+var _orb_seen := {}   ## orb sample -> true when this driver spotted it
 var _fork_side := {}   ## fork index -> -1 (left, boost pads) or +1 (right, orb)
 
 
@@ -48,6 +49,12 @@ func update(car: Car, dt: float) -> void:
 	var look := 9.0 + speed * 0.5
 	var ti := track.index_ahead(idx, look)
 	var target := track.path_point(ti, pos, idx) + track.right(ti) * my_lane
+	# Steer round an orb coming up (skilled drivers see it; others sometimes
+	# still hit one): hold a line well to one side of it until it is passed.
+	if gap_dist > 45.0 and not track.is_gap(idx) and not in_feature:
+		var dl := _orb_dodge(idx, int(look / Track.SPACING) + 26, pos)
+		if not is_nan(dl):
+			target = track.path_point(ti, pos, idx) + track.right(ti) * dl
 	var fk := track.fork_at(ti)
 	if fk >= 0:
 		# Pick a branch for this fork (once) and follow it.
@@ -119,3 +126,26 @@ func update(car: Car, dt: float) -> void:
 			needs_respawn = true
 	else:
 		stuck_timer = 0.0
+
+
+## Lateral offset (m from the centre line) that takes the car's line clear
+## of an orb up to `reach` samples ahead, or NAN when none is near. Each
+## driver notices a given orb with chance (skill - 0.5) * 2, so weaker AI
+## still get shocked now and then.
+func _orb_dodge(idx: int, reach: int, pos: Vector3) -> float:
+	for spot in track.orb_spots:
+		var oi := int(spot.x)
+		var d := posmod(oi - idx, track.count)
+		if d > reach or d < 2:
+			continue
+		if not _orb_seen.has(oi):
+			_orb_seen[oi] = randf() < (skill - 0.5) * 2.0
+		if not _orb_seen[oi]:
+			continue
+		# Pass on the side with more road (the orb's lateral spot is never
+		# more than ~4.5 m off centre, the road is 9 m each side).
+		var side := 1.0 if spot.y <= 0.0 else -1.0
+		if absf(spot.y) < 1.5:
+			side = 1.0 if lane >= 0.0 else -1.0
+		return spot.y + side * 6.0
+	return NAN
