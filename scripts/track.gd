@@ -505,18 +505,18 @@ func _layout_skyline() -> void:
 	_add(Vector3(20, 3.5, 194))
 	_add(Vector3(-40, 3.5, 194))
 	_add(Vector3(-100, 3.5, 194))
-	_add(Vector3(-150, 3.5, 194))
-	# Right-hand U-turn (R 40) round (-150, 154), then back east.
+	_add(Vector3(-162, 3.5, 194))
+	# Right-hand U-turn (R 40) round (-162, 154), then back east.
 	for k in range(1, 6):
 		var ph := deg_to_rad(30.0 * k)
-		_add(Vector3(-150.0 - 40.0 * sin(ph), 3.0 - 0.3 * k, 154.0 + 40.0 * cos(ph)), [6.0, 12.0, 15.0, 12.0, 6.0][k - 1])
+		_add(Vector3(-162.0 - 40.0 * sin(ph), 3.0 - 0.3 * k, 154.0 + 40.0 * cos(ph)), [6.0, 12.0, 15.0, 12.0, 6.0][k - 1])
 	_add(Vector3(-110, 1.4, 114))
-	_add(Vector3(-70, 1.2, 114))
+	_add(Vector3(-60, 1.2, 114))
 	# Left-hand turn (R 36) round (-36, 78) onto the start straight.
-	_add(Vector3(-36, 1, 114), -4.0)
-	_add(Vector3(-18, 0.7, 109.2), -8.0)
-	_add(Vector3(-4.8, 0.5, 96.0), -8.0)
-	_add(Vector3(0, 0.3, 78))
+	_add(Vector3(-26, 1, 114), -4.0)
+	_add(Vector3(-13, 0.7, 110.5), -8.0)
+	_add(Vector3(-3.4, 0.5, 100.0), -8.0)
+	_add(Vector3(0, 0.3, 84))
 
 
 func _sample_spline() -> void:
@@ -1047,7 +1047,7 @@ func _other_road_near(i: int, dist: float) -> bool:
 
 func _fork_site_ok(a: int) -> bool:
 	var n := fork_length()
-	if a < 60 or a + n + 30 > count - 60:
+	if a < 60 or a + n + 12 > count - 36:
 		return false
 	for k in range(-10, n + 12, 3):
 		var j := a + k

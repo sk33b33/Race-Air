@@ -60,7 +60,8 @@ func update(car: Car, dt: float) -> void:
 		# Pick a branch for this fork (once) and follow it.
 		if not _fork_side.has(fk):
 			_fork_side[fk] = -1.0 if randf() < 0.5 else 1.0
-		target += track.right(ti) * track.fork_offset(ti) * float(_fork_side[fk])
+		# Centre on the chosen branch (no lane wander): the branch is only 18 m wide.
+		target = track.path_point(ti, pos, idx) + track.right(ti) * track.fork_offset(ti) * float(_fork_side[fk])
 	var local := b.transposed() * (target - pos)
 	var ang := atan2(local.x, -local.z)
 	car.in_steer = clampf(ang * 2.4, -1.0, 1.0)

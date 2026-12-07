@@ -36,7 +36,7 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 
 - Wormholes: `Wormhole` (scripts/wormhole.gd, shaders/wormhole.gdshader) pairs an entrance with an exit `Track.WORMHOLE_SKIP` samples ahead, placed by `Track._find_wormholes` on clear road. Entering calls `Car.warp` (a respawn that isn't counted); the wormhole itself sets `track_index`/`safe_index` and adds the skip to `car.progress`, and `main._update_progress` ignores a car while `car.warping`. Keep pads, orbs and rings clear of both ends (`_near_wormhole`).
 
-- Forks: `Track._find_forks` (`FORK_FRACTIONS`, `fork_ranges`, found before the other features) splits the road into two parallel branches for `fork_length()` samples; each branch's centre is shifted ±`fork_offset(i)` along `rights[i]` and the road loop runs once per `_fork_sides(i)`. Left branch = boost pads, right = an electric orb (`_build_forks`). Inner walls/rails are omitted while the roads overlap. The AI picks a branch per fork (`ai_controller._fork_side`); `respawn_car` avoids the fork interior; scenery skips `in_fork` samples. Sites must be gentle, unbanked bends (`_fork_site_ok`; the AI can't take forks on banked bends). Feature priority in `build()`: space gaps, forks, wormholes, magnets, so a short layout may lack the later ones; only Crossover has a fork now.
+- Forks: `Track._find_forks` (`FORK_FRACTIONS`, `fork_ranges`, found before the other features) splits the road into two parallel branches for `fork_length()` samples; each branch's centre is shifted ±`fork_offset(i)` along `rights[i]` and the road loop runs once per `_fork_sides(i)`. Left branch = boost pads, right = an electric orb (`_build_forks`). Inner walls/rails are omitted while the roads overlap. The AI picks a branch per fork (`ai_controller._fork_side`) and centres on it (no lane wander: the branch is 18 m wide); `respawn_car` avoids the fork interior; scenery skips `in_fork` samples. Sites must be gentle, unbanked stretches of about 76 samples (`_fork_site_ok`); Skyline's U-turn return leg was lengthened for its fork. Feature priority in `build()`: space gaps, forks, wormholes, magnets, so a short layout may lack the later ones.
 
 ## Validate every change
 ```bash
@@ -58,6 +58,6 @@ godot --headless --path . -- --orbtest             # electric orb shocks a car f
 godot --headless --path . -- --spacetest --track=2  # space jump: clears the gap, low gravity, air roll pays boost
 godot --headless --path . -- --magnettest --track=N  # magnetic trap: lifted to the ceiling, reversed controls, released, ceiling gone (N = 0, 1, 2)
 godot --headless --path . -- --wormtest --track=N    # wormhole: car comes out at the exit with speed kept and progress advanced (N = 0, 1, 2)
-godot --headless --path . -- --forktest --track=N    # fork: car drives a branch, lateral offset matches, rejoins (N = 0, 2; track 1 has no fork)
+godot --headless --path . -- --forktest --track=N    # fork: car drives a branch, lateral offset matches, rejoins (N = 0, 1, 2)
 ```
 Never claim either check passed without running it.
