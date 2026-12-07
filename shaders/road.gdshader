@@ -17,6 +17,7 @@ uniform float refraction : hint_range(0.0, 0.1) = 0.025;    // screen-space bend
 uniform float frost : hint_range(0.0, 6.0) = 1.6;           // blur (mip level) of the view through
 uniform vec3 sheen_color : source_color = vec3(0.45, 0.55, 0.9);
 uniform vec3 body_color : source_color = vec3(0.02, 0.025, 0.05);
+uniform float fade : hint_range(0.0, 1.0) = 1.0;            // overall opacity (the magnetic ceiling fades in and out)
 group_uniforms circuit;
 uniform vec3 circuit_color : source_color = vec3(0.15, 0.55, 1.0);
 uniform float circuit_depth = 0.25;                          // metres below the surface
@@ -173,8 +174,8 @@ void fragment() {
 	// The refracted background is drawn by the shader itself, so the deck
 	// can be fully opaque in the blend (no sorting artefacts).
 #ifdef NO_REFRACTION
-	ALPHA = clamp(0.72 + solid + rubber * 0.3, 0.0, 1.0);
+	ALPHA = clamp(0.72 + solid + rubber * 0.3, 0.0, 1.0) * fade;
 #else
-	ALPHA = 1.0;   // the shader draws what's behind itself (refraction)
+	ALPHA = fade;   // the shader draws what's behind itself (refraction)
 #endif
 }

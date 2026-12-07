@@ -1342,9 +1342,14 @@ func _build_road_and_walls() -> void:
 	road_mesh.material_override = road_mat
 	add_child(road_mesh)
 	var tube_mesh := MeshInstance3D.new()
+	if not tunnels.is_empty():
+		tube.generate_tangents()  # the road shader's procedural normal map needs them
 	tube_mesh.mesh = tube.commit()
+	# Tunnels use the same glass deck material as the road, wrapped round the
+	# pipe (UV.x = 0.5 at the road centre, 0 / 1 at the top).
 	var tube_mat := ShaderMaterial.new()
-	tube_mat.shader = load("res://shaders/tunnel.gdshader")
+	tube_mat.shader = load("res://shaders/road.gdshader")
+	tube_mat.set_shader_parameter("road_width", TAU * TUNNEL_RADIUS)
 	_register_glass(tube_mat)
 	tube_mesh.material_override = tube_mat
 	tube_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -21,6 +21,8 @@ var _riders := {}               ## Car -> true while held by this trap
 var _last := {}                 ## instance id -> time of last grab
 var _ceiling_body: StaticBody3D
 var _ceiling_mat: StandardMaterial3D
+var _deck_mat: ShaderMaterial
+var _deck_mi: MeshInstance3D
 var _fade := 0.0
 var _tiles: Array[MeshInstance3D] = []
 var _t := 0.0
@@ -106,6 +108,10 @@ func _build_gantry() -> void:
 
 
 func _build_ceiling() -> void:
+	# Deck: the same glass material as the road (UV.x across, UV.y metres
+	# along). Side walls: a faint translucent field. Both fade with _fade.
+	var deck := SurfaceTool.new()
+	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var faces := PackedVector3Array()
@@ -122,10 +128,23 @@ func _build_ceiling() -> void:
 		var rj := cj + track.right(j) * half
 		var dn_i := -track.up_at(i)
 		var dn_j := -track.up_at(j)
-		track._quad(st, faces, li, ri, rj, lj, dn_i, dn_j, Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1))
+		var v0 := k * Track.SPACING
+		var v1 := (k + 1) * Track.SPACING
+		track._quad(deck, faces, li, ri, rj, lj, dn_i, dn_j, Vector2(0, v0), Vector2(1, v0), Vector2(1, v1), Vector2(0, v1))
 		# Side walls hanging down so the car can't slide off the ceiling.
 		track._quad(st, faces, li, lj, lj + dn_j * wall_h, li + dn_i * wall_h, track.right(i), track.right(j), Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1))
 		track._quad(st, faces, ri, ri + dn_i * wall_h, rj + dn_j * wall_h, rj, -track.right(i), -track.right(j), Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0))
+	deck.generate_tangents()
+	_deck_mi = MeshInstance3D.new()
+	_deck_mi.mesh = deck.commit()
+	_deck_mat = ShaderMaterial.new()
+	_deck_mat.shader = load("res://shaders/road.gdshader")
+	_deck_mat.set_shader_parameter("fade", 0.0)
+	track._register_glass(_deck_mat)
+	_deck_mi.material_override = _deck_mat
+	_deck_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_deck_mi.visible = false
+	add_child(_deck_mi)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	_ceiling_mat = StandardMaterial3D.new()
@@ -211,3 +230,5 @@ func _process(delta: float) -> void:
 	for tile in _tiles:
 		(tile.material_override as StandardMaterial3D).emission_energy_multiplier = pulse
 	_ceiling_mat.albedo_color = Color(FIELD.r, FIELD.g, FIELD.b, _fade * 0.28)
+	_deck_mi.visible = _fade > 0.01
+	_deck_mat.set_shader_parameter("fade", _fade)
