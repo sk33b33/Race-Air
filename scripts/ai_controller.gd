@@ -20,6 +20,7 @@ const RAMP_SPEED := 50.0
 const ROLL_SPEED := 42.0
 var needs_respawn := false
 var _wander := 0.0
+var wander_amp := 1.5     ## m of slow lane drift (tests set 0 so cars hold a lane)
 
 
 func _init(t: Track, lane_offset: float, skill_level: float) -> void:
@@ -45,7 +46,7 @@ func update(car: Car, dt: float) -> void:
 	var in_feature := track.near_feature(idx, 10)  # loop / corkscrew: commit, centre line, full throttle
 
 	_wander += dt * 0.35
-	var my_lane := 0.0 if (near_ramp or in_feature) else lane + sin(_wander) * 1.5
+	var my_lane := 0.0 if (near_ramp or in_feature) else lane + sin(_wander) * wander_amp
 	var look := 9.0 + speed * 0.5
 	var ti := track.index_ahead(idx, look)
 	var target := track.path_point(ti, pos, idx) + track.right(ti) * my_lane

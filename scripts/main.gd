@@ -1540,6 +1540,9 @@ func _orb_test_step() -> void:
 	var dt := get_physics_process_delta_time()
 	_orb_t += dt
 	var c: Car = cars[0]
+	for oc in cars:
+		if oc.controller is AIController:
+			oc.controller.wander_amp = 0.0   # hold a lane, so a dodge can't hide a broken orb
 	match _orb_phase:
 		0:
 			if c.speed_kmh() > 80.0 and c.wheels_on == 4:
@@ -1595,7 +1598,9 @@ func _orb_test_step() -> void:
 					_orb2 = ElectricOrb.new()
 					track.add_child(_orb2)
 					var ti: int = track.index_ahead(ai.track_index, 24.0)
-					_orb2.global_position = track.point(ti) + track.up_at(ti) * 0.6
+					# In the AI car's own lane, so lane wander can't steer it clear.
+					var lat := (ai.global_position - track.point(ai.track_index)).dot(track.right(ai.track_index))
+					_orb2.global_position = track.point(ti) + track.right(ti) * lat + track.up_at(ti) * 0.6
 					_orb_t = 0.0
 					_orb_v0 = float(ai.shocks_taken)
 					print("[orb] AI car %s doing %.0f km/h, orb 24 m ahead" % [ai.display_name, ai.speed_kmh()])
