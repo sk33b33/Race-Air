@@ -269,6 +269,33 @@ def sfx_zap():
     return normalize(crack + buzz + zip_ + fizz, 0.9)
 
 
+def sfx_wormhole():
+    """Wormhole: a rising sweep that folds into a falling one, with a deep swirl."""
+    secs = 1.3
+    n = int(secs * SR)
+    t = t_axis(secs)
+    up = chirp(180, 1800, 0.55, 2.0)
+    dn = chirp(1800, 120, 0.75, 0.6)
+    sweep = np.concatenate([up * np.linspace(0.2, 1.0, len(up)), dn * np.linspace(1.0, 0.0, len(dn))])
+    sweep = np.concatenate([sweep, np.zeros(max(0, n - len(sweep)))])[:n]
+    swirl = sine(70.0 + 25.0 * np.sin(2 * np.pi * 5.0 * t), t) * env(n, 0.05, 0.3, 0.6, 0.4, 0.5) * 0.5
+    air = spectral_filter(_local_noise(secs, 71), 400, 5000) * np.sin(np.pi * t / secs) * 0.35
+    return normalize(sweep * 0.6 + swirl + air, 0.9)
+
+
+def sfx_magnet():
+    """Magnetic trap: a heavy clunk, a falling electromagnetic hum and a lifting whine."""
+    secs = 1.2
+    n = int(secs * SR)
+    t = t_axis(secs)
+    clunk = sine(55.0, t) * exp_decay(n, 0.12) * 0.9
+    hum = (square(60.0, t, 0.5) * 0.25 + sine(120.0, t) * 0.4) * env(n, 0.02, 0.2, 0.7, 0.4, 0.3)
+    whine = chirp(300, 1400, 0.9, 1.5)
+    whine = np.concatenate([whine, np.zeros(n - len(whine))]) * np.linspace(0.6, 0.0, n) * 0.35
+    zap = spectral_filter(_local_noise(secs, 81), 2000, 9000) * exp_decay(n, 0.04) * 0.5
+    return normalize(clunk + hum + whine + zap, 0.9)
+
+
 def sfx_supersonic():
     """Going supersonic: a quick airy crack with a rising whoosh."""
     n = int(0.6 * SR)
@@ -508,7 +535,7 @@ def main():
         "lap": arpeggio_chime([72, 79], 0.1, 0.5), "final_lap": arpeggio_chime([72, 76, 79, 84], 0.09, 0.6),
         "finish": sfx_finish(), "respawn": sfx_respawn(), "ui_click": sfx_ui_click(), "ui_tick": sfx_ui_tick(),
         "ui_lock": sfx_ui_lock(), "ui_whoosh": sfx_ui_whoosh(), "ui_confirm": sfx_ui_confirm(), "enter": sfx_enter(),
-        "explosion": sfx_explosion(), "supersonic": sfx_supersonic(), "zap": sfx_zap(),
+        "explosion": sfx_explosion(), "supersonic": sfx_supersonic(), "zap": sfx_zap(), "wormhole": sfx_wormhole(), "magnet": sfx_magnet(),
     }
     for name, x in sfx.items():
         write_wav(os.path.join(ROOT, "sfx", name + ".wav"), x)

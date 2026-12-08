@@ -9,7 +9,7 @@ const SFX_DIR := "res://assets/audio/sfx/"
 const MUSIC := {"menu": "res://assets/audio/music/menu.ogg", "race": "res://assets/audio/music/race.ogg"}
 const SFX_NAMES := ["jump", "double_jump", "land", "impact", "boost_start", "pickup", "beep", "go",
 	"lap", "final_lap", "finish", "respawn", "ui_click", "ui_tick", "ui_lock", "ui_whoosh", "ui_confirm", "enter",
-	"explosion", "supersonic", "zap"]
+	"explosion", "supersonic", "zap", "wormhole", "magnet"]
 const POOL := 12
 
 static var instance: Sound

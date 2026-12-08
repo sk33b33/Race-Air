@@ -818,13 +818,13 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 				camera.shake(0.5)
 				Haptics.pulse(400, 0.9))
 		car.warped.connect(func():
-			Sound.sfx("ui_whoosh", null if car == human else car.global_position, 0.0)
+			Sound.sfx("wormhole", null if car == human else car.global_position, 0.0)
 			if car == human:
 				hud.flash("WORMHOLE!", 1.2)
 				camera.shake(0.25)
 				Haptics.pulse(200, 0.6))
 		car.magnetized.connect(func(_s: float):
-			Sound.sfx("ui_whoosh", null if car == human else car.global_position, 0.0)
+			Sound.sfx("magnet", null if car == human else car.global_position, 0.0)
 			if car == human:
 				hud.flash("MAGNETIC TRAP  -  CONTROLS REVERSED", 2.5)
 				camera.shake(0.3)
