@@ -389,6 +389,7 @@ func _ready() -> void:
 			camera.fixed = true
 			var mt: MagnetTrap = track.magnet_traps[0]
 			mt._fade = 1.0
+			mt.preview = true
 			var mp := track.point(mt.index) + track.up_at(mt.index) * 3.0
 			camera.global_position = mp - track.fwd(mt.index) * 24.0 + track.up_at(mt.index) * 4.0
 			camera.look_at(mp + track.fwd(mt.index) * 20.0 + track.up_at(mt.index) * 3.0, Vector3.UP)
@@ -1833,6 +1834,15 @@ func _magnet_test_step() -> void:
 			var high := c.global_position.y - road_y > 6.0
 			if c.wheels_on >= 2 and up_down and high:
 				_mg_ceiling_t += dt
+			if _shot_path != "" and _mg_ceiling_t > 0.25 and not _capturing:
+				# Screenshot mode: view the glass ceiling from the road, behind the car.
+				var u := track.up_at(c.track_index)
+				camera.fixed = true
+				camera.global_position = c.global_position - track.fwd(c.track_index) * 16.0 - u * 9.0
+				camera.look_at(c.global_position + track.fwd(c.track_index) * 8.0, Vector3.UP)
+				camera.fov = 70.0
+				_capture(_shot_path, true)
+				return
 			if c.magnet_time > 0.0 and not c.controls_reversed and _mg_t > 0.1:
 				_mg_fail = "controls not reversed while held"
 			if c.magnet_time <= 0.0:

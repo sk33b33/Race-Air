@@ -24,6 +24,7 @@ var _ceiling_mat: StandardMaterial3D
 var _deck_mat: ShaderMaterial
 var _deck_mi: MeshInstance3D
 var _fade := 0.0
+var preview := false   # screenshot cam: keep the ceiling shown
 var _tiles: Array[MeshInstance3D] = []
 var _t := 0.0
 
@@ -218,7 +219,7 @@ func _physics_process(delta: float) -> void:
 				gone = true
 		if gone:
 			_riders.erase(car)
-	var target := 1.0 if is_active() else 0.0
+	var target := 1.0 if (is_active() or preview) else 0.0
 	_fade = move_toward(_fade, target, delta * (4.0 if target > _fade else 2.5))
 	if _fade <= 0.01 and not is_active():
 		_ceiling_body.collision_layer = 0
