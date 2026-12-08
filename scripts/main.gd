@@ -763,6 +763,7 @@ func start_match(p: int, l: int, all_ai := false) -> void:
 	if match_mode == "tutorial":
 		l = 99
 		tutorial = Tutorial.new()
+		tutorial.setup(track)
 		_tutorial_end = -1.0
 	_set_garage_backdrop(false)
 	_lap_times = []
@@ -1450,8 +1451,8 @@ func _run_tests(dt: float) -> void:
 	elif _trial_test:
 		_trial_test_step()
 	elif _tutorial_test:
-		if tutorial.done or _test_time > 90.0:
-			print("[tutorial] steps completed=%d/%d in %.1fs" % [tutorial.step, Tutorial.STEPS.size(), _test_time])
+		if tutorial.done or _test_time > 300.0:
+			print("[tutorial] steps completed=%d/%d in %.1fs" % [tutorial.step, tutorial.total_steps(), _test_time])
 			print("[tutorial] RESULT ", "PASS" if tutorial.done else "FAIL")
 			get_tree().quit(0 if tutorial.done else 1)
 	elif _shot_path != "" and _shot_at != "":
@@ -2357,12 +2358,25 @@ class TutorialBot extends RefCounted:
 	var main
 	var _t := 0.0
 	var _phase := 0
+	var _ai: AIController
+	var _stuck := 0.0
 
 	func _init(m) -> void:
 		main = m
 
 	func update(car: Car, dt: float) -> void:
 		_t += dt
+		if main.tutorial.in_tour():
+			# Hazard tour: drive the circuit like an AI racer.
+			if _ai == null:
+				_ai = AIController.new(main.track, 0.0, 1.0)
+			_ai.update(car, dt)
+			# A driver that gets stuck (e.g. upside down after a trap) is put back on the road.
+			_stuck = _stuck + dt if car.speed_kmh() < 5.0 else 0.0
+			if _stuck > 3.0:
+				_stuck = 0.0
+				main.respawn_car(car)
+			return
 		car.in_throttle = 1.0
 		car.in_steer = 0.0
 		car.in_boost = false

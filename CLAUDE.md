@@ -39,6 +39,8 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 
 - Forks: `Track._find_forks` (`FORK_FRACTIONS`, `fork_ranges`, found before the other features) splits the road into two parallel branches for `fork_length()` samples; each branch's centre is shifted ±`fork_offset(i)` along `rights[i]` and the road loop runs once per `_fork_sides(i)`. Left branch = boost pads, right = an electric orb (`_build_forks`). Inner walls/rails are omitted while the roads overlap. The AI picks a branch per fork (`ai_controller._fork_side`) and centres on it (no lane wander: the branch is 18 m wide); `respawn_car` avoids the fork interior; scenery skips `in_fork` samples. Sites must be gentle, unbanked stretches of about 76 samples (`_fork_site_ok`); Skyline's U-turn return leg was lengthened for its fork. Feature priority in `build()`: space gaps, forks, wormholes, magnets, so a short layout may lack the later ones.
 
+- Tutorial (`scripts/tutorial.gd`): 7 control steps, then a hazard tour built by `Tutorial.setup(track)` from whichever of orbs, forks, space jumps, magnetic traps and wormholes the circuit has. Tour steps finish in the order the player passes them (panel shows the nearest ahead). New hazard types add an entry in `setup()` and a line in `_how()`. `--tutorialtest` drives the controls steps with `TutorialBot`, then lets an AI controller drive the tour.
+
 ## Validate every change
 ```bash
 godot --headless --path . --import                 # refresh class cache after adding class_name scripts

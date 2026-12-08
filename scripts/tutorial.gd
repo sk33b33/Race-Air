@@ -15,19 +15,75 @@ const STEPS := [
 	{"id": "roll", "title": "AIR ROLL", "goal": "Jump and roll the car in the air"},
 ]
 
+## Hazard tour after the controls: only the hazards this circuit has. They
+## complete in whatever order the player reaches them, and the panel shows
+## the nearest one ahead.
+const PASS_WINDOW := 40            ## samples after a hazard that count as having passed it
+
 var step := 0
 var done := false
+var track: Track
+var _tour: Array = []              ## remaining hazards: {id, title, goal, at}
+var _tour_total := 0
 var _hold := 0.0          ## seconds the current step's action has been held
 var _steered := 0         ## bit 1 = left seen, bit 2 = right seen
 var _jumps0 := 0
 var _doubles0 := 0
 var _flips0 := 0
+var _car_index := 0
 
 
 func start(car: Car) -> void:
 	step = 0
 	done = false
 	_begin(car)
+
+
+## Builds the hazard tour for this circuit (call once, before the first update).
+func setup(t: Track) -> void:
+	track = t
+	_tour.clear()
+	if not t.orb_spots.is_empty():
+		_tour.append({"id": "orb", "title": "ELECTRIC ORB", "goal": "Steer round the orbs: one touch stuns you for 2 s", "at": int(t.orb_spots[0].x)})
+	if not t.fork_ranges.is_empty():
+		var f := t.fork_ranges[0]
+		_tour.append({"id": "fork", "title": "FORK", "goal": "The road splits: boost pads on the left, an orb on the right", "at": f.x + t.fork_length()})
+	if not t.space_gaps.is_empty():
+		_tour.append({"id": "space", "title": "SPACE JUMP", "goal": "Jump the gap, then air roll in low gravity for boost", "at": t.space_gaps[0].y})
+	if not t.magnet_indices.is_empty():
+		_tour.append({"id": "magnet", "title": "MAGNETIC TRAP", "goal": "Glowing tiles lift you to the glass ceiling: steering is reversed until you drop", "at": t.magnet_indices[0] + 20})
+	if not t.wormhole_indices.is_empty():
+		_tour.append({"id": "wormhole", "title": "WORMHOLE", "goal": "Drive through the ring to warp ahead, speed kept", "at": t.wormhole_indices[0] + Track.WORMHOLE_SKIP - 1})
+	_tour_total = _tour.size()
+
+
+func total_steps() -> int:
+	return STEPS.size() + _tour_total
+
+
+func in_tour() -> bool:
+	return not done and step >= STEPS.size()
+
+
+## Id of the step being taught (the nearest hazard ahead during the tour).
+func current_id() -> String:
+	if done:
+		return ""
+	if step < STEPS.size():
+		return STEPS[step]["id"]
+	var h := _nearest()
+	return h["id"] if not h.is_empty() else ""
+
+
+func _nearest() -> Dictionary:
+	var best := {}
+	var bd := 1 << 30
+	for h in _tour:
+		var d := posmod(h["at"] - _car_index, track.count)
+		if d < bd:
+			bd = d
+			best = h
+	return best
 
 
 func _begin(car: Car) -> void:
@@ -42,6 +98,9 @@ func _begin(car: Car) -> void:
 func update(car: Car, dt: float) -> bool:
 	if done:
 		return false
+	_car_index = car.track_index
+	if step >= STEPS.size():
+		return _update_tour(car)
 	var ok := false
 	match STEPS[step]["id"]:
 		"drive":
@@ -68,7 +127,7 @@ func update(car: Car, dt: float) -> bool:
 			ok = _hold >= 0.35
 	if ok:
 		step += 1
-		if step >= STEPS.size():
+		if step >= total_steps():
 			done = true
 		else:
 			_begin(car)
@@ -76,12 +135,35 @@ func update(car: Car, dt: float) -> bool:
 	return false
 
 
+## Completes every hazard the car has just driven past (or was caught by).
+func _update_tour(car: Car) -> bool:
+	var finished := false
+	for h in _tour.duplicate():
+		var passed := posmod(car.track_index - int(h["at"]), track.count)
+		var hit: bool = passed >= 1 and passed <= PASS_WINDOW
+		if h["id"] == "magnet" and car.magnet_time > 0.0:
+			hit = true
+		if hit:
+			_tour.erase(h)
+			step += 1
+			finished = true
+	if step >= total_steps():
+		done = true
+	return finished
+
+
 ## Instruction text for the HUD, using the current bindings.
 func text() -> String:
 	if done:
 		return "TUTORIAL COMPLETE\nYou're ready to race!"
+	if step >= STEPS.size():
+		var h := _nearest()
+		if h.is_empty():
+			return ""
+		var dist := posmod(int(h["at"]) - _car_index, track.count) * Track.SPACING
+		return "STEP %d / %d  ·  %s  ·  %d m ahead\n%s\n%s" % [step + 1, total_steps(), h["title"], int(dist), h["goal"], _how(h["id"])]
 	var s: Dictionary = STEPS[step]
-	return "STEP %d / %d  ·  %s\n%s\n%s" % [step + 1, STEPS.size(), s["title"], s["goal"], _how(s["id"])]
+	return "STEP %d / %d  ·  %s\n%s\n%s" % [step + 1, total_steps(), s["title"], s["goal"], _how(s["id"])]
 
 
 static func _how(id: String) -> String:
@@ -102,4 +184,14 @@ static func _how(id: String) -> String:
 			return "JUMP, then JUMP + forward (%s)  ·  back = back flip, sideways = side flip" % k.call("accelerate")
 		"roll":
 			return "In the air: KEY %s / %s  ·  PAD %s / %s  ·  TOUCH X (or add RL / RR)" % [k.call("air_roll_left"), k.call("air_roll_right"), p.call("air_roll_left"), p.call("air_roll_right")]
+		"orb":
+			return "Move over early: KEY %s / %s  ·  PAD left stick  ·  TOUCH stick" % [k.call("steer_left"), k.call("steer_right")]
+		"fork":
+			return "Pick a branch early and stay on it: both rejoin"
+		"space":
+			return "Air roll a full turn: KEY %s / %s  ·  PAD %s / %s" % [k.call("air_roll_left"), k.call("air_roll_right"), p.call("air_roll_left"), p.call("air_roll_right")]
+		"magnet":
+			return "Controls are mirrored while you are held; you drop at the end"
+		"wormhole":
+			return "Aim for the glowing ring and keep your speed"
 	return ""
