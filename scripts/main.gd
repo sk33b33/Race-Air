@@ -326,6 +326,10 @@ func _ready() -> void:
 		Championship.start()
 		start_match(4, 1, true)
 	elif _autotest:
+		if "--dump" in OS.get_cmdline_user_args():
+			print("[dump] gaps=%s forks=%s mags=%s worms=%s orbs=%s tunnels=%s" % [str(track.space_gaps), str(track.fork_ranges), str(track.magnet_indices), str(track.wormhole_indices), str(track.orb_spots.map(func(o): return int(o.x))), str(track.tunnels)])
+			for k in range(0, track.count, 20):
+				print("[dump] %d %s" % [k, str(track.point(k).snapped(Vector3.ONE))])
 		print("[autotest] track samples=%d length=%.0fm gap=%d..%d loop=%s top=%d cork=%s mid=%d" % [track.count, track.count * Track.SPACING, track.gap_start, track.gap_end, track.loop_range, track.loop_top, track.cork_range, track.cork_mid])
 		start_match(4, 3, true)
 	elif _mechtest:

@@ -10,8 +10,10 @@ extends RefCounted
 ##   far below with tall towers poking through, amber windows.
 ## 2 Chrome Docklands (Crossover): a night harbour: dark reflective water,
 ##   quays of containers, gantry cranes, ships, orange dock lamps.
+## 3 Aurora Fjord (Aurora Ridge): a freezing clear night, strong green and
+##   blue northern lights, icy water far below, pale towers on the horizon.
 
-const NAMES := ["NEON CITY", "SUNSET HIGHLANDS", "CHROME DOCKLANDS"]
+const NAMES := ["NEON CITY", "SUNSET HIGHLANDS", "CHROME DOCKLANDS", "AURORA FJORD"]
 
 ## Sky shader values every theme sets (so nothing leaks between themes).
 const SKY_BASE := {
@@ -26,7 +28,7 @@ const SKY_BASE := {
 
 static func get_theme(layout: int) -> Dictionary:
 	var i := clampi(layout, 0, NAMES.size() - 1)
-	var t: Dictionary = [_neon(), _sunset(), _docks()][i].duplicate(true)
+	var t: Dictionary = [_neon(), _sunset(), _docks(), _aurora()][i].duplicate(true)
 	var sky: Dictionary = SKY_BASE.duplicate()
 	sky.merge(t["sky"], true)
 	t["sky"] = sky
@@ -92,4 +94,25 @@ static func _docks() -> Dictionary:
 		"tower": {"facade": Color(0.04, 0.05, 0.07), "warm": Color(1.0, 0.72, 0.4), "lit": 0.3, "street": 16.0},
 		"floor": "water", "floor_y": -18.0, "extras": "docks",
 		"searchlights": true, "haze": {"color": Color(0.1, 0.28, 0.4), "y": -8.0},
+	}
+
+
+static func _aurora() -> Dictionary:
+	return {
+		"accents": [Color(0.3, 1.0, 0.7), Color(0.4, 0.7, 1.0), Color(0.85, 0.95, 1.0), Color(0.7, 0.45, 1.0)],
+		"sky": {"top_color": Color(0.0, 0.02, 0.06), "horizon_color": Color(0.05, 0.16, 0.22),
+			"glow_color": Color(0.1, 0.5, 0.5), "star_density": 0.968, "star_brightness": 3.6,
+			"nebula_a": Color(0.02, 0.15, 0.2), "nebula_b": Color(0.1, 0.05, 0.3),
+			"cloud_strength": 0.2, "cloud_color": Color(0.3, 0.7, 0.8), "cloud_top": 0.4,
+			"aurora_a": Color(0.15, 1.0, 0.55), "aurora_b": Color(0.3, 0.5, 1.0), "aurora_strength": 1.0},
+		"env": {"ambient": Color(0.18, 0.32, 0.45), "ambient_energy": 1.8, "fog_color": Color(0.04, 0.12, 0.16),
+			"fog_density": 0.0009, "fog_height": -12.0, "fog_height_density": 0.01,
+			"vol_albedo": Color(0.55, 0.9, 0.9), "vol_emission": Color(0.0, 0.04, 0.03), "vol_density": 0.005,
+			"exposure": 1.1, "saturation": 1.15, "contrast": 1.08},
+		"light": {"color": Color(0.6, 0.85, 1.0), "energy": 0.75, "rot": Vector3(-40, 120, 0), "fog": 0.45},
+		"city": {"count": 90, "r_min": 560.0, "r_max": 1400.0, "h_min": 40.0, "h_max": 130.0, "far_h": 200.0,
+			"podium": 0.1, "needles": 8, "mega": false, "billboards": false},
+		"tower": {"facade": Color(0.04, 0.06, 0.08), "warm": Color(0.7, 0.95, 1.0), "lit": 0.28, "street": 14.0},
+		"floor": "water", "floor_y": -22.0, "extras": "",
+		"searchlights": false, "haze": {"color": Color(0.1, 0.4, 0.4), "y": -10.0},
 	}

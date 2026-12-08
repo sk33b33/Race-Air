@@ -30,8 +30,8 @@ var orb_indices: Array[int] = []
 var orb_spots: Array[Vector2] = []   ## (sample, lateral offset m) of every orb, fork ones included; the AI steers round them
 
 ## Circuits. `layout` picks which one build() makes (Profile.track).
-const LAYOUT_NAMES := ["SKYLINE CIRCUIT", "SPIRAL HEIGHTS", "CROSSOVER"]
-const LAYOUT_TAGS := ["2 km · two loops · helix · trapdoor · ceiling run", "Spiral · trapdoor · big jump · ceiling run", "Figure eight · 2 loops · jump · trapdoor · ceiling run"]
+const LAYOUT_NAMES := ["SKYLINE CIRCUIT", "SPIRAL HEIGHTS", "CROSSOVER", "AURORA RIDGE"]
+const LAYOUT_TAGS := ["2 km · two loops · helix · trapdoor · ceiling run", "Spiral · trapdoor · big jump · ceiling run", "Figure eight · 2 loops · jump · trapdoor · ceiling run", "Fast sweepers · chicane · loop · hill tunnel · jump"]
 static var layout := 0
 
 ## Per-layout features, set by the layout function:
@@ -40,6 +40,10 @@ static var layout := 0
 var gap_xz: Array = []
 var tunnels: Array = []
 var layout_id := 0
+var max_forks := 99                ## a layout can cap its forks (set in the layout function)
+var space_after_main := 0          ## samples after the main jump's landing kept free of space gaps
+var space_max_turn := 99.0         ## a space-jump run may turn at most this much (rad)
+var fork_max_turn := 99.0          ## a fork site may turn at most this much (rad) over its length
 var start_xz := Vector2.ZERO    ## the start line is the sample nearest this point
 ## Trapdoor (start, end XZ) dropping cars onto a lower road that runs under
 ## the main one and rises to merge back at lower_end_xz. Empty = none.
@@ -190,8 +194,14 @@ func _layout() -> void:
 	start_xz = Vector2.ZERO
 	_loop_cps.clear()
 	_cork_cps.clear()
+	max_forks = 99
+	space_after_main = 0
+	fork_max_turn = 99.0
+	space_max_turn = 99.0
 	layout_id = clampi(layout, 0, LAYOUT_NAMES.size() - 1)
-	if layout_id == 2:
+	if layout_id == 3:
+		_layout_aurora()
+	elif layout_id == 2:
 		_layout_crossover()
 	elif layout_id == 1:
 		_layout_spiral()
@@ -351,6 +361,52 @@ func _layout_crossover() -> void:
 	gap_xz = [_marks["gap_a"], _marks["gap_b"]]
 	trap_xz = [_marks["trap_a"], _marks["trap_b"]]
 	lower_end_xz = _marks["lower_end"]
+
+
+## Aurora Ridge (~2 km): a fast rectangle of sweepers under the northern
+## lights. Ramp jump on the east leg, a chicane and a loop on the south leg,
+## a hill with a tunnel on the west leg, then a long north straight home
+## (room for the space jump, fork and traps).
+func _layout_aurora() -> void:
+	var r := 70.0                     # corner radius
+	max_forks = 2
+	space_after_main = 60
+	fork_max_turn = 0.3
+	space_max_turn = 0.15
+	var x0 := -79.0
+	var z0 := -225.0
+	start_xz = Vector2(x0 + 305.0, z0)   # after the jump, like Crossover: the run-up is the previous lap
+	tunnels = []
+	_t_begin(Vector3(x0, 0.0, z0), Vector3.RIGHT)
+	# East leg: a long run-up, the ramp jump, then more level road.
+	_t_straight(150.0)
+	_t_profile([[16, 2.5], [32, 6.0], [44, 8.5, "gap_a"], [58, 10.5], [72, 7.5, "gap_b"], [93, 3.0], [118, 1.0]])
+	_t_straight(120.0, 0.0)
+	_t_arc(r, 90.0, 0.0, 12.0)
+	# South leg: a chicane, then a loop.
+	_t_straight(20.0)
+	_t_arc(60.0, -50.0, 0.0, 10.0)
+	_t_arc(60.0, 50.0, 0.0, 10.0)
+	_t_straight(30.0)
+	_t_straight(45.0)
+	_t_loop(1.0)
+	_t_straight(20.0)
+	_t_arc(r, 90.0, 0.0, 12.0)
+	# West leg: over a hill, through a tunnel on its crest.
+	_t_straight(50.0, 7.0, true)
+	var tun_a := _tp
+	_t_straight(110.0)
+	var tun_b := _tp
+	_t_straight(60.0, 1.0, true)
+	_t_straight(maxf(10.0, _tp.x - (x0 - 40.0)))
+	_t_arc(r, 90.0, 0.0, 12.0)
+	# North leg: long, level and clear.
+	var back := _tp.z - (z0 + r)
+	_t_straight(back)
+	_t_arc(r, 90.0, 0.0, 12.0)
+	_t_straight(maxf(10.0, x0 - _tp.x) , 0.0, false, false)
+	gap_xz = [_marks["gap_a"], _marks["gap_b"]]
+	tunnels = [[Vector2(tun_a.x, tun_a.z), Vector2(tun_b.x, tun_b.z)]]
 
 
 ## Spiral Heights: a climbing 360-degree spiral (the road passes over its own
@@ -1024,6 +1080,8 @@ func _near_fork(i: int, margin: int) -> bool:
 func _find_forks() -> void:
 	fork_ranges.clear()
 	for f in FORK_FRACTIONS:
+		if fork_ranges.size() >= max_forks:
+			break
 		var i := int(f * count)
 		for _try in count / 3:
 			if _fork_site_ok(i):
@@ -1055,6 +1113,7 @@ func _fork_site_ok(a: int) -> bool:
 				or in_tunnel(j) or is_gap(j) or distance_to_gap(j) < 20.0 \
 				or _near_space_gap(j, 14) or _near_magnet(j, 14) or _near_wormhole(j, 14) \
 				or _other_road_near(j, 42.0) \
+				or fwds[j].angle_to(fwds[a]) > fork_max_turn \
 				or fwds[j].angle_to(fwds[wrapi_idx(j + 3)]) > 0.14:   # gentle bends only: branches stay clear of walls and banking
 			return false
 	for w in wormhole_indices:
@@ -1185,9 +1244,10 @@ func _space_site_ok(i: int) -> bool:
 		return false  # keep clear of the start grid and line
 	for k in range(-back, fwd_n, 3):
 		var j := wrapi_idx(i + k)
-		if posmod(gap_end + 24 - j, count) <= posmod(gap_end - gap_start, count) + 24 + 80:
+		if posmod(gap_end + 24 + space_after_main - j, count) <= posmod(gap_end - gap_start, count) + 24 + 80 + space_after_main:
 			return false  # the layout's own jump and its kick-up
-		if near_feature(j, 12) or near_trapdoor(j, 14) or has_lower(j) or ups[j].y < 0.92 or in_tunnel(j) or is_gap(j) or _near_fork(j, 16):
+		if near_feature(j, 12) or near_trapdoor(j, 14) or has_lower(j) or ups[j].y < 0.92 or in_tunnel(j) or is_gap(j) or _near_fork(j, 16) \
+				or fwds[j].angle_to(fwds[i]) > space_max_turn:
 			return false
 	# Nearly straight and level over the whole stretch.
 	var a := fwds[wrapi_idx(i - SPACE_RAMP_SAMPLES - 4)]
