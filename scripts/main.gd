@@ -2103,9 +2103,19 @@ func _trial_test_step() -> void:
 	elif _trial_runs == 1 and _test_time > 12.0:
 		var g := ghost._car
 		var shown := g != null and g.visible
-		var gap := g.global_position.distance_to(human.global_position) if shown else -1.0
-		print("[trial] ghost loaded=%s visible=%s distance_to_player=%.1f m" % [str(ghost.has_best()), str(shown), gap])
-		var ok := ghost.has_best() and shown and gap < 60.0
+		# The ghost must sit where the saved lap says it was at this time into the lap.
+		# (Not compared with the second run's AI driver: its pace varies from run to run.)
+		var gap := -1.0
+		if shown and ghost.has_best():
+			var smp: PackedFloat32Array = ghost.best["samples"]
+			var tl := race_time - _lap_start
+			var nearest := INF
+			for k in range(0, smp.size(), Ghost.STRIDE):
+				if absf(smp[k] - tl) < nearest:
+					nearest = absf(smp[k] - tl)
+					gap = g.global_position.distance_to(Vector3(smp[k + 1], smp[k + 2], smp[k + 3]))
+		print("[trial] ghost loaded=%s visible=%s distance_to_recorded_position=%.1f m" % [str(ghost.has_best()), str(shown), gap])
+		var ok := ghost.has_best() and shown and gap >= 0.0 and gap < 6.0
 		print("[trial] RESULT ", "PASS" if ok else "FAIL")
 		get_tree().quit(0 if ok else 1)
 	elif _test_time > 240.0:
