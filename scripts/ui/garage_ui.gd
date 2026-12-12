@@ -802,6 +802,13 @@ func _build_menu_page(id: String, color: Color) -> Control:
 			v.add_child(Neon.card_root(b))
 		"CAMERA":
 			var c := Neon.card("CHASE CAMERA", "camera", Neon.AMBER)
+			var style := Neon.segmented(["DYNAMIC", "BALANCED", "STEADY"], Profile.cam_style, Neon.AMBER, func(i: int):
+				Profile.cam_style = i
+				Profile.save_profile())
+			c.add_child(Neon.label("View style", 16, Neon.TEXT, false))
+			c.add_child(style)
+			c.add_child(_hint("DYNAMIC: the camera drops back and widens with speed, so the car looks smaller when fast. STEADY: the car keeps the same size at any speed. BALANCED: in between."))
+			_cam_rows["style"] = style
 			var d := Neon.slider_row("Distance behind car", Neon.AMBER, 4.0, 16.0, 0.1, Profile.cam_distance,
 					func(x): return "%.1f m" % x, func(x):
 						Profile.cam_distance = x
@@ -833,6 +840,7 @@ func _build_menu_page(id: String, color: Color) -> Control:
 				Profile.cam_distance = 7.8
 				Profile.cam_height = 2.7
 				Profile.cam_fov = 74.0
+				Profile.cam_style = 0
 				Profile.save_profile()
 				_sync_cam_rows())
 			c.add_child(reset)
@@ -968,6 +976,7 @@ func _sync_cam_rows() -> void:
 		var val: float = {"distance": Profile.cam_distance, "height": Profile.cam_height, "fov": Profile.cam_fov}[k]
 		Neon.set_slider(_cam_rows[k], val)
 	Neon.set_switch(_cam_rows["fx"], Profile.camera_fx)
+	Neon.set_segmented(_cam_rows["style"], Profile.cam_style)
 
 
 func _credit_lines() -> Array:

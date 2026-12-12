@@ -20,6 +20,10 @@ var _trauma := 0.0
 var _boost_pull := 0.0     ## 0..1, eased: the camera drops back while boosting
 var _shake_t := 0.0
 
+## How much of the speed effect (pull-back distance, boost drop-back, FOV widening)
+## each camera style keeps: dynamic, balanced, steady.
+const STYLE_SPEED_EFFECT := [1.0, 0.5, 0.0]
+
 
 ## Adds camera shake (0..1). Shake strength is trauma squared, so small
 ## bumps stay subtle and big landings punch. Disabled by reduced_effects.
@@ -86,7 +90,8 @@ func _process(delta: float) -> void:
 	var speed := vel.length()
 	var pull_target := 1.0 if (target.boosting and not reduced_effects) else 0.0
 	_boost_pull = lerpf(_boost_pull, pull_target, _k(3.5, delta))
-	var dist := Profile.cam_distance + speed * 0.045 + view_distance + _boost_pull * 1.3
+	var fx: float = STYLE_SPEED_EFFECT[clampi(Profile.cam_style, 0, 2)]
+	var dist := Profile.cam_distance + (speed * 0.045 + _boost_pull * 1.3) * fx + view_distance
 	var view_dir := _dir.rotated(_up, view_yaw + (PI if look_back else 0.0))
 	global_position = _smooth_pos - view_dir * dist + _up * Profile.cam_height
 	var look_ahead := 6.0 if view_yaw == 0.0 else 0.0
@@ -104,5 +109,5 @@ func _process(delta: float) -> void:
 
 	var target_fov := Profile.cam_fov
 	if not reduced_effects:
-		target_fov += clampf(speed / 60.0, 0.0, 1.0) * 14.0 + (5.0 if target.boosting else 0.0)
+		target_fov += (clampf(speed / 60.0, 0.0, 1.0) * 14.0 + (5.0 if target.boosting else 0.0)) * fx
 	fov = lerpf(fov, target_fov, 1.0 - exp(-4.0 * delta) if delta > 0.0 else 1.0)

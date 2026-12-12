@@ -33,6 +33,7 @@ static var music_volume := 0.8        ## 0..1
 static var cam_distance := 7.8        ## chase camera distance behind the car (m)
 static var cam_height := 2.7          ## chase camera height above the car (m)
 static var cam_fov := 74.0            ## base field of view (degrees)
+static var cam_style := 0             ## chase view: 0 dynamic (pulls back and widens with speed), 1 balanced, 2 steady (car keeps its size)
 static var camera_fx := true          ## shake, speed lines, FOV kick
 static var sfx_volume := 0.9          ## 0..1
 static var steer_style := "stick"    ## touch steering: stick (joystick) / arrows (left + right buttons)
@@ -94,6 +95,7 @@ static func load_profile() -> void:
 	cam_height = clampf(cfg.get_value("camera", "height", cam_height), 1.0, 6.0)
 	cam_fov = clampf(cfg.get_value("camera", "fov", cam_fov), 55.0, 100.0)
 	camera_fx = cfg.get_value("camera", "fx", camera_fx)
+	cam_style = clampi(int(cfg.get_value("camera", "style", cam_style)), 0, 2)
 
 
 static func save_profile() -> void:
@@ -133,6 +135,7 @@ static func save_profile() -> void:
 	cfg.set_value("camera", "height", cam_height)
 	cfg.set_value("camera", "fov", cam_fov)
 	cfg.set_value("camera", "fx", camera_fx)
+	cfg.set_value("camera", "style", cam_style)
 	cfg.save(PATH)
 
 

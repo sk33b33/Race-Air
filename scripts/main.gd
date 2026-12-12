@@ -241,6 +241,8 @@ func _ready() -> void:
 			Profile.touch_mode = "on"   # force on-screen controls (screenshots on desktop)
 		elif arg == "--arrows":
 			Profile.steer_style = "arrows"
+		elif arg.begins_with("--camstyle="):
+			Profile.cam_style = clampi(int(arg.substr(11)), 0, 2)   # screenshots: chase view style
 	if _shot_path != "":
 		# Screenshot runs on a software renderer: render fewer frames by letting
 		# physics catch up in bigger chunks (does not change the simulation).

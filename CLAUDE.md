@@ -45,6 +45,8 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 
 - Start-up credits: `ui/intro_splash.gd` (`IntroSplash`, layer 20) fades "A SK33B33 Production" (small, centred), Godot and Claude in and out (images in `assets/splash/`), then reveals the Race Air title screen. A tap skips a slide. It is not shown in tests (`main.gd` `testing`). Preview a slide with `--introslide=N --introsave=PATH`.
 
+- Chase camera styles: `Profile.cam_style` (0 dynamic, 1 balanced, 2 steady; garage → CAMERA). `ChaseCamera.STYLE_SPEED_EFFECT` scales the speed-based pull-back, boost drop-back and FOV widening, so STEADY keeps the car the same size at any speed. `--camstyle=N` sets it for screenshots.
+
 ## Validate every change
 ```bash
 godot --headless --path . --import                 # refresh class cache after adding class_name scripts
