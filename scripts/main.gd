@@ -192,6 +192,8 @@ func _ready() -> void:
 		title.visible = false
 	elif not testing:
 		sound.music("menu")
+	if not testing:
+		add_child(IntroSplash.new())   # credits fade in/out over the title screen
 
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--autotest":

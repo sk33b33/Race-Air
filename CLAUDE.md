@@ -43,6 +43,8 @@ Race Air is an original arcade air-racing game in **Godot 4.5 / GDScript**. A ma
 
 - Aurora Ridge (layout 3, theme `WorldTheme._aurora` Aurora Fjord): a fast rectangle with the main jump after a long run-up (the start grid sits after the jump, like Crossover), a chicane, a loop, a hill tunnel and a long north straight. Layout vars `max_forks`, `space_after_main`, `fork_max_turn`, `space_max_turn` (reset in `_layout()`) keep forks and space jumps off corners and off the main jump's landing; other circuits keep the defaults. `--dump` (with `--autotest`) prints samples and feature indices. It has no magnetic trap (no clear stretch left). New layouts need an entry in `LAYOUT_NAMES`/`LAYOUT_TAGS`, a theme, and `--track=N` runs of the tests below.
 
+- Start-up credits: `ui/intro_splash.gd` (`IntroSplash`, layer 20) fades "A SK33B33 Production" (small, centred), Godot and Claude in and out (images in `assets/splash/`), then reveals the Race Air title screen. A tap skips a slide. It is not shown in tests (`main.gd` `testing`). Preview a slide with `--introslide=N --introsave=PATH`.
+
 ## Validate every change
 ```bash
 godot --headless --path . --import                 # refresh class cache after adding class_name scripts
