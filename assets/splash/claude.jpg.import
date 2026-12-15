@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bdwgpdw6k0vhj"
-path="res://.godot/imported/claude.png-d4e3e5ca14579c8e158a4252509ee2be.ctex"
+uid="uid://cfnlirmt403i"
+path="res://.godot/imported/claude.jpg-6e0a00b09a6891e15cc05a93f798c450.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/splash/claude.png"
-dest_files=["res://.godot/imported/claude.png-d4e3e5ca14579c8e158a4252509ee2be.ctex"]
+source_file="res://assets/splash/claude.jpg"
+dest_files=["res://.godot/imported/claude.jpg-6e0a00b09a6891e15cc05a93f798c450.ctex"]
 
 [params]
 

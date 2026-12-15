@@ -11,7 +11,7 @@ signal finished
 const SLIDES := [
 	{"tex": "res://assets/splash/sk33b33.png", "bg": Color(0, 0, 0), "width": 0.0},
 	{"tex": "res://assets/splash/godot.jpg", "bg": Color(0.27, 0.27, 0.46), "width": 0.0},
-	{"tex": "res://assets/splash/claude.png", "bg": Color(1, 1, 1), "width": 0.42},
+	{"tex": "res://assets/splash/claude.jpg", "bg": Color(0.035, 0.055, 0.067), "width": 0.0},
 ]
 @export var fade_in := 0.7
 @export var hold := 1.2
